@@ -81,6 +81,8 @@ func _ready() -> void:
 	_hud.swap_role_requested.connect(_on_swap_role_requested)
 	_hud.menu_requested.connect(_on_menu_requested)
 	_hud.touch_mode_cycled.connect(_on_touch_mode_cycled)
+	_hud.music_toggled.connect(_on_music_toggled)
+	_hud.sfx_toggled.connect(_on_sfx_toggled)
 	_hud.pvp_lobby_requested.connect(_on_pvp_lobby_requested)
 	_hud.pvp_host_requested.connect(_on_pvp_host_requested)
 	_hud.pvp_host_role_toggled.connect(_on_pvp_host_role_toggled)
@@ -111,6 +113,7 @@ func _ready() -> void:
 	add_child(_touch_controls)
 
 	_hud.set_touch_mode_label(_touch_mode)
+	_hud.set_audio_labels(_sfx.music_enabled, _sfx.sfx_enabled)
 	_hud.set_selected_map(_selected_map_id)
 	_hud.set_coop_mode(_is_coop)
 	_enter_menu()
@@ -880,6 +883,19 @@ func _on_touch_mode_cycled() -> void:
 	_hud.set_touch_mode_label(_touch_mode)
 	if _state == GameState.PLAYING or _state == GameState.PAUSED:
 		_hud.set_touch_hud_layout(_is_touch_active())
+
+
+func _on_music_toggled() -> void:
+	_sfx.set_music_enabled(not _sfx.music_enabled)
+	_sfx.play("ui_click")
+	_hud.set_audio_labels(_sfx.music_enabled, _sfx.sfx_enabled)
+
+
+func _on_sfx_toggled() -> void:
+	_sfx.set_sfx_enabled(not _sfx.sfx_enabled)
+	if _sfx.sfx_enabled:
+		_sfx.play("ui_click")
+	_hud.set_audio_labels(_sfx.music_enabled, _sfx.sfx_enabled)
 
 
 func _is_touch_active() -> bool:

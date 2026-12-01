@@ -5,6 +5,10 @@ const SAMPLE_RATE := 22050
 const SFX_BASE_DB := -6.0
 const MUSIC_BASE_DB := -14.0
 const MUSIC_DUCK_DB := -23.0
+const SETTINGS_PATH := "user://audio_settings.cfg"
+
+var music_enabled: bool = true
+var sfx_enabled: bool = true
 
 var _streams: Dictionary = {}
 var _music_streams: Dictionary = {}
@@ -41,6 +45,7 @@ func _ready() -> void:
 
 	_build_sfx_bank()
 	_build_music_bank()
+	load_settings()
 
 
 func _process(delta: float) -> void:
@@ -59,12 +64,18 @@ func _process(delta: float) -> void:
 
 
 func set_music_state(state_name: String, force_restart: bool = false) -> void:
-	if state_name == _current_music_state and not force_restart:
-		return
 	if not _music_streams.has(state_name):
 		return
+	if state_name == _current_music_state and not force_restart:
+		if music_enabled and _music_a != null and _music_b != null and not _music_a.playing and not _music_b.playing:
+			pass
+		else:
+			return
 
 	_current_music_state = state_name
+	if not music_enabled:
+		return
+
 	_active_music_idx = 1 - _active_music_idx
 	_crossfade_alpha = 0.0
 
@@ -72,6 +83,41 @@ func set_music_state(state_name: String, force_restart: bool = false) -> void:
 	next_player.stream = _music_streams[state_name]
 	next_player.volume_db = -45.0
 	next_player.play()
+
+
+func set_music_enabled(enabled: bool) -> void:
+	music_enabled = enabled
+	if not music_enabled:
+		if _music_a:
+			_music_a.stop()
+		if _music_b:
+			_music_b.stop()
+	elif not _current_music_state.is_empty():
+		set_music_state(_current_music_state, true)
+	save_settings()
+
+
+func set_sfx_enabled(enabled: bool) -> void:
+	sfx_enabled = enabled
+	if not sfx_enabled:
+		for p in _players:
+			if p:
+				p.stop()
+	save_settings()
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music_enabled", music_enabled)
+	cfg.set_value("audio", "sfx_enabled", sfx_enabled)
+	cfg.save(SETTINGS_PATH)
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		music_enabled = bool(cfg.get_value("audio", "music_enabled", true))
+		sfx_enabled = bool(cfg.get_value("audio", "sfx_enabled", true))
 
 
 func set_music_ducked(ducked: bool) -> void:
@@ -87,7 +133,7 @@ func stop_music() -> void:
 
 
 func play(sfx_name: String, volume_offset_db: float = 0.0, pitch: float = 1.0) -> void:
-	if not _streams.has(sfx_name) or _players.is_empty():
+	if not sfx_enabled or not _streams.has(sfx_name) or _players.is_empty():
 		return
 	var player := _players[_next_player_idx]
 	_next_player_idx = (_next_player_idx + 1) % _players.size()

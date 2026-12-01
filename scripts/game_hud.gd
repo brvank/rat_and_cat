@@ -9,6 +9,8 @@ signal rematch_requested
 signal swap_role_requested
 signal menu_requested
 signal touch_mode_cycled
+signal music_toggled
+signal sfx_toggled
 signal pvp_lobby_requested
 signal pvp_host_requested(host_role: String)
 signal pvp_host_role_toggled(host_role: String)
@@ -74,6 +76,10 @@ var _rematch_btn: Button
 var _swap_btn: Button
 var _touch_menu_btn: Button
 var _touch_pause_btn: Button
+var _music_menu_btn: Button
+var _sfx_menu_btn: Button
+var _music_pause_btn: Button
+var _sfx_pause_btn: Button
 
 # End screen widgets
 var _end_title_label: Label
@@ -310,6 +316,22 @@ func set_touch_mode_label(mode_str: String) -> void:
 		_touch_menu_btn.text = txt
 	if _touch_pause_btn:
 		_touch_pause_btn.text = txt
+
+
+func set_audio_labels(music_on: bool, sfx_on: bool) -> void:
+	var m_txt := "Music: ON" if music_on else "Music: OFF"
+	var m_col := Color(0.65, 0.96, 0.72) if music_on else Color(0.95, 0.52, 0.48)
+	var s_txt := "Sound: ON" if sfx_on else "Sound: OFF"
+	var s_col := Color(0.65, 0.96, 0.72) if sfx_on else Color(0.95, 0.52, 0.48)
+
+	for btn in [_music_menu_btn, _music_pause_btn]:
+		if btn:
+			btn.text = m_txt
+			btn.modulate = m_col
+	for btn in [_sfx_menu_btn, _sfx_pause_btn]:
+		if btn:
+			btn.text = s_txt
+			btn.modulate = s_col
 
 
 func show_pause(paused: bool) -> void:
@@ -674,8 +696,8 @@ func _build_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_root.add_child(center)
 
-	var card := _make_panel(Vector2(840, 540))
-	card.custom_minimum_size = Vector2(840, 540)
+	var card := _make_panel(Vector2(840, 565))
+	card.custom_minimum_size = Vector2(840, 565)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -712,6 +734,24 @@ func _build_menu() -> void:
 	_touch_menu_btn.custom_minimum_size = Vector2(190, 36)
 	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
 	top_opts.add_child(_touch_menu_btn)
+
+	# Audio Settings Row
+	var audio_row := HBoxContainer.new()
+	audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	audio_row.add_theme_constant_override("separation", 14)
+	vb.add_child(audio_row)
+
+	_music_menu_btn = Button.new()
+	_music_menu_btn.text = "Music: ON"
+	_music_menu_btn.custom_minimum_size = Vector2(140, 32)
+	_music_menu_btn.pressed.connect(func() -> void: music_toggled.emit())
+	audio_row.add_child(_music_menu_btn)
+
+	_sfx_menu_btn = Button.new()
+	_sfx_menu_btn.text = "Sound: ON"
+	_sfx_menu_btn.custom_minimum_size = Vector2(140, 32)
+	_sfx_menu_btn.pressed.connect(func() -> void: sfx_toggled.emit())
+	audio_row.add_child(_sfx_menu_btn)
 
 	# 5-Map Selector Bar
 	var map_label := Label.new()
@@ -961,8 +1001,8 @@ func _build_pause_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.add_child(center)
 
-	var card := _make_panel(Vector2(340, 300))
-	card.custom_minimum_size = Vector2(340, 300)
+	var card := _make_panel(Vector2(340, 355))
+	card.custom_minimum_size = Vector2(340, 355)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -993,6 +1033,23 @@ func _build_pause_menu() -> void:
 	_touch_pause_btn.custom_minimum_size = Vector2(220, 38)
 	_touch_pause_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
 	vb.add_child(_touch_pause_btn)
+
+	var pause_audio_row := HBoxContainer.new()
+	pause_audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pause_audio_row.add_theme_constant_override("separation", 10)
+	vb.add_child(pause_audio_row)
+
+	_music_pause_btn = Button.new()
+	_music_pause_btn.text = "Music: ON"
+	_music_pause_btn.custom_minimum_size = Vector2(105, 36)
+	_music_pause_btn.pressed.connect(func() -> void: music_toggled.emit())
+	pause_audio_row.add_child(_music_pause_btn)
+
+	_sfx_pause_btn = Button.new()
+	_sfx_pause_btn.text = "Sound: ON"
+	_sfx_pause_btn.custom_minimum_size = Vector2(105, 36)
+	_sfx_pause_btn.pressed.connect(func() -> void: sfx_toggled.emit())
+	pause_audio_row.add_child(_sfx_pause_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Main Menu"
