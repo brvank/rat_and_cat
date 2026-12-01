@@ -8,6 +8,7 @@ var rat: RatCharacter
 var rats: Array[RatCharacter] = []
 var patrol_points: Array[Vector3] = []
 var exit_pos: Vector3 = Vector3(13.2, 0.0, 0.0)
+var exit_positions: Array[Vector3] = []
 var exit_is_open: bool = false
 
 var _state: State = State.PATROL
@@ -26,6 +27,8 @@ var _jump_link_timer: float = 0.0
 var _jump_exit_pos: Vector3 = Vector3.ZERO
 var _needs_jump_trigger: bool = false
 var _post_catch_roam_timer: float = 0.0
+var _last_exit_idx: int = -1
+var _exit_camp_timer: float = 0.0
 
 
 func setup(p_cat: CatCharacter, p_rats: Array, p_patrol_points: Array[Vector3], p_nav_map: RID) -> void:
@@ -115,9 +118,26 @@ func _physics_process(delta: float) -> void:
 				_sense_timer = randf_range(5.5, 8.5)
 				wants_sense = true
 
+			var near_any_exit := false
+			if exit_positions.is_empty():
+				if Vector2(cat.global_position.x - exit_pos.x, cat.global_position.z - exit_pos.z).length() < 3.6:
+					near_any_exit = true
+			else:
+				for ex: Vector3 in exit_positions:
+					if Vector2(cat.global_position.x - ex.x, cat.global_position.z - ex.z).length() < 3.6:
+						near_any_exit = true
+						break
+			if near_any_exit:
+				_exit_camp_timer += delta
+			else:
+				_exit_camp_timer = 0.0
+
 			if _jump_link_timer <= 0.0:
-				if _is_near_target(1.25) or _agent.is_navigation_finished():
-					_pick_next_patrol()
+				if _exit_camp_timer > 3.2:
+					_exit_camp_timer = 0.0
+					_pick_next_patrol(true)
+				elif _is_near_target(1.25) or _agent.is_navigation_finished():
+					_pick_next_patrol(false)
 				move_dir = _compute_move_dir(delta)
 
 		State.INVESTIGATE_PING:
@@ -200,13 +220,32 @@ func _set_nav_target(pos: Vector3) -> void:
 		_agent.target_position = pos
 
 
-func _pick_next_patrol() -> void:
+func _pick_next_patrol(avoid_exit: bool = false) -> void:
 	if patrol_points.is_empty():
 		return
-	if exit_is_open and randf() < 0.45:
+	if not avoid_exit and exit_is_open and randf() < 0.45:
+		if not exit_positions.is_empty():
+			_last_exit_idx = (_last_exit_idx + 1) % exit_positions.size()
+			_set_nav_target(_snap_to_cat_nav(exit_positions[_last_exit_idx]))
+			return
 		_set_nav_target(_snap_to_cat_nav(exit_pos))
 		return
 	_patrol_idx = (_patrol_idx + 1 + (randi() % 2)) % patrol_points.size()
+	if avoid_exit and not exit_positions.is_empty():
+		# Pick a patrol point far from exits if breaking off an exit linger
+		var best_pt: Vector3 = patrol_points[_patrol_idx]
+		var best_dist := -1.0
+		for i in range(patrol_points.size()):
+			var pt: Vector3 = patrol_points[i]
+			var min_ex_d := 999.0
+			for ex: Vector3 in exit_positions:
+				min_ex_d = minf(min_ex_d, Vector2(pt.x - ex.x, pt.z - ex.z).length())
+			if min_ex_d > best_dist:
+				best_dist = min_ex_d
+				best_pt = pt
+				_patrol_idx = i
+		_set_nav_target(best_pt)
+		return
 	_set_nav_target(patrol_points[_patrol_idx])
 
 

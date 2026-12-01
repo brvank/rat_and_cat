@@ -28,6 +28,7 @@ var player_slot: int = 1
 var is_coop: bool = false
 var match_active: bool = false
 var is_chasing_ai: bool = false
+var is_camp_exhausted: bool = false
 
 var pounce_state: PounceState = PounceState.READY
 var pounce_cooldown_left: float = 0.0
@@ -91,6 +92,7 @@ func configure(player_controlled: bool, spawn_pos: Vector3, rats: Array, p_slot:
 	sense_cooldown_left = 0.0
 	_state_timer = 0.0
 	is_chasing_ai = false
+	is_camp_exhausted = false
 	if _fur_mat:
 		_fur_mat.albedo_color = Color(0.32, 0.36, 0.46) if p_slot == 2 else Color(0.86, 0.45, 0.16)
 
@@ -191,6 +193,8 @@ func drive_input(
 	match pounce_state:
 		PounceState.READY:
 			var speed := CHASE_SPEED if (is_player or is_chasing_ai) else PATROL_SPEED
+			if is_camp_exhausted:
+				speed *= 0.68
 			horiz_vel = move_dir * speed
 		PounceState.WINDUP:
 			_state_timer -= delta

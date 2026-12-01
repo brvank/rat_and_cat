@@ -33,6 +33,7 @@ var is_rescuing: bool = false
 var rescue_progress: float = 0.0
 
 var exit_vent: ExitVent = null
+var exit_vents: Array[ExitVent] = []
 var partner_rat: RatCharacter = null
 var camera_rig: ThirdPersonCamera
 var touch_controls: TouchControls = null
@@ -94,7 +95,7 @@ func _ready() -> void:
 	camera_rig.set_active(is_player)
 
 
-func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent, p_slot: int = 1, p_coop: bool = false) -> void:
+func configure(player_controlled: bool, spawn_pos: Vector3, vents: Array, p_slot: int = 1, p_coop: bool = false) -> void:
 	is_player = player_controlled
 	player_slot = p_slot
 	is_coop = p_coop
@@ -102,7 +103,8 @@ func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent, p_sl
 	input_reader.is_coop = p_coop
 	input_reader.reset()
 
-	exit_vent = vent
+	exit_vents.assign(vents)
+	exit_vent = exit_vents[0] if not exit_vents.is_empty() else null
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
 	stamina = MAX_STAMINA
@@ -158,8 +160,15 @@ func can_climb() -> bool:
 	return not _overlapping_climbables.is_empty()
 
 
+func get_active_chew_vent() -> ExitVent:
+	for v in exit_vents:
+		if v != null and is_instance_valid(v) and not v.is_open and v.is_rat_in_chew_zone(self):
+			return v
+	return null
+
+
 func can_chew_vent() -> bool:
-	return exit_vent != null and not exit_vent.is_open and exit_vent.is_rat_in_chew_zone(self)
+	return get_active_chew_vent() != null
 
 
 func is_near_trapped_partner() -> bool:
@@ -278,16 +287,18 @@ func drive_input(
 	# 2. Handle Partner Rescue & Vent Chewing
 	is_chewing = false
 	is_rescuing = false
+	var active_chew_vent := get_active_chew_vent()
 	if wants_chew and is_near_trapped_partner():
 		is_rescuing = true
 		is_climbing = false
 		partner_rat.add_rescue_progress(delta)
 		_chew_wiggle_time += delta * 24.0
 		move_dir = Vector3.ZERO
-	elif wants_chew and can_chew_vent():
+	elif wants_chew and active_chew_vent != null:
+		exit_vent = active_chew_vent
 		is_chewing = true
 		is_climbing = false
-		exit_vent.add_chew_progress(delta)
+		active_chew_vent.add_chew_progress(delta)
 		_chew_wiggle_time += delta * 24.0
 		move_dir = Vector3.ZERO
 

@@ -7,6 +7,7 @@ var rat: RatCharacter
 var cat: CatCharacter
 var cats: Array[CatCharacter] = []
 var exit_vent: ExitVent
+var exit_vents: Array[ExitVent] = []
 var cover_points: Array[Vector3] = []
 
 var _state: State = State.SNEAK_COVER
@@ -25,14 +26,15 @@ var _link_type: String = ""
 func setup(
 	p_rat: RatCharacter,
 	p_cats: Array,
-	p_exit: ExitVent,
+	p_exits: Array,
 	p_cover_points: Array[Vector3],
 	p_rat_nav_map: RID
 ) -> void:
 	rat = p_rat
 	cats.assign(p_cats)
 	cat = cats[0] if not cats.is_empty() else null
-	exit_vent = p_exit
+	exit_vents.assign(p_exits)
+	exit_vent = exit_vents[0] if not exit_vents.is_empty() else null
 	cover_points.assign(p_cover_points)
 
 	_agent = NavigationAgent3D.new()
@@ -61,9 +63,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_repath_timer -= delta
+	exit_vent = _choose_best_exit()
+	if exit_vent == null:
+		return
 	var dist_to_cat := Vector2(rat.global_position.x - cat.global_position.x, rat.global_position.z - cat.global_position.z).length()
 	var cat_sees_me := dist_to_cat < 10.5 and _has_los_to_cat()
-	var exit_pos := exit_vent.global_position + Vector3(-0.75, 0.0, 0.0)
+	var exit_pos := exit_vent.get_interior_approach_pos()
 	var dist_to_exit := Vector2(rat.global_position.x - exit_pos.x, rat.global_position.z - exit_pos.z).length()
 
 	# Threat detection -> FLEE
@@ -74,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	elif exit_vent.is_open and dist_to_cat > 5.5:
 		if _state != State.GO_EXIT:
 			_state = State.GO_EXIT
-			_set_nav_target(exit_vent.global_position + Vector3(-0.30, 0.0, 0.0))
+			_set_nav_target(exit_vent.get_escape_target_pos())
 
 	var move_dir := Vector3.ZERO
 	var wants_sprint := false
@@ -132,10 +137,10 @@ func _physics_process(delta: float) -> void:
 		State.GO_EXIT:
 			if _repath_timer <= 0.0:
 				_repath_timer = 0.4
-				var goal := exit_vent.global_position + Vector3(-0.30, 0.0, 0.0) if exit_vent.is_open else exit_pos
+				var goal := exit_vent.get_escape_target_pos() if exit_vent.is_open else exit_pos
 				_set_nav_target(goal)
 
-			if not exit_vent.is_open and exit_vent.rat_in_chew_zone:
+			if not exit_vent.is_open and exit_vent.is_rat_in_chew_zone(rat):
 				_state = State.CHEW_EXIT
 			else:
 				move_dir = _compute_move_dir()
@@ -146,11 +151,11 @@ func _physics_process(delta: float) -> void:
 		State.CHEW_EXIT:
 			if exit_vent.is_open:
 				_state = State.GO_EXIT
-				_set_nav_target(exit_vent.global_position + Vector3(-0.25, 0.0, 0.0))
+				_set_nav_target(exit_vent.get_escape_target_pos())
 			elif dist_to_cat < 6.8 or (cat_sees_me and dist_to_cat < 9.0):
 				_state = State.FLEE
 				_pick_flee_cover()
-			elif not exit_vent.rat_in_chew_zone:
+			elif not exit_vent.is_rat_in_chew_zone(rat):
 				_state = State.GO_EXIT
 				_set_nav_target(exit_pos)
 			else:
@@ -221,7 +226,7 @@ func _pick_next_cover(bias_toward_exit: bool) -> void:
 		return
 	var best_pt := cover_points[randi() % cover_points.size()]
 	var best_score := -INF
-	var exit_pos := exit_vent.global_position
+	var exit_pos := exit_vent.get_interior_approach_pos() if exit_vent != null else Vector3.ZERO
 	for pt in cover_points:
 		if pt.distance_to(rat.global_position) < 2.2:
 			continue
@@ -267,6 +272,25 @@ func _pick_flee_cover() -> void:
 func _is_near_target(thresh: float) -> bool:
 	var horiz := Vector2(rat.global_position.x - _target_pos.x, rat.global_position.z - _target_pos.z).length()
 	return horiz <= thresh and absf(rat.global_position.y - _target_pos.y) <= 1.05
+
+
+func _choose_best_exit() -> ExitVent:
+	if exit_vents.is_empty():
+		return exit_vent
+	var best: ExitVent = exit_vents[0]
+	var best_score := -INF
+	for v in exit_vents:
+		if v == null:
+			continue
+		var app := v.get_interior_approach_pos()
+		var d_cat := Vector2(app.x - cat.global_position.x, app.z - cat.global_position.z).length()
+		var score := d_cat + (25.0 if v.is_open else v.get_chew_ratio() * 8.0)
+		if d_cat < 4.5:
+			score -= 12.0
+		if score > best_score:
+			best_score = score
+			best = v
+	return best
 
 
 func _update_nearest_cat() -> void:

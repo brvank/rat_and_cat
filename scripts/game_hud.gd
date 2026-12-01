@@ -240,7 +240,7 @@ func show_ping_direction(text_msg: String, duration: float = 2.4) -> void:
 	_ping_dir_timer = duration
 
 
-func update_timer(time_left: float, exit_open: bool, chew_ratio: float) -> void:
+func update_timer(time_left: float, open_count: int, total_vents: int, best_chew_ratio: float) -> void:
 	var secs := maxi(int(ceilf(time_left)), 0)
 	var mins := secs / 60
 	var rem := secs % 60
@@ -252,26 +252,32 @@ func update_timer(time_left: float, exit_open: bool, chew_ratio: float) -> void:
 	else:
 		_timer_label.modulate = Color.WHITE
 
-	if exit_open:
-		_exit_label.text = "EXIT VENT: OPEN!"
+	if open_count >= total_vents and total_vents > 0:
+		_exit_label.text = "BOTH EXITS OPEN!" if total_vents > 1 else "EXIT VENT: OPEN!"
 		_exit_label.modulate = Color(0.35, 0.96, 0.48)
-	elif chew_ratio > 0.01:
-		_exit_label.text = "EXIT LOCKED — Vent Chewed: %d%%" % int(roundf(chew_ratio * 100.0))
+	elif open_count > 0:
+		_exit_label.text = "1 EXIT OPEN! (%d/%d)" % [open_count, total_vents]
+		_exit_label.modulate = Color(0.50, 0.96, 0.42)
+	elif best_chew_ratio > 0.01:
+		_exit_label.text = "%d EXITS LOCKED — Vent Chewed: %d%%" % [total_vents, int(roundf(best_chew_ratio * 100.0))]
 		_exit_label.modulate = Color(1.0, 0.72, 0.28)
 	else:
-		_exit_label.text = "EXIT LOCKED — Opens at 01:00 (or Chew Vent)"
+		_exit_label.text = "%d EXITS LOCKED — Opens at 01:00 (or Chew Vent)" % total_vents
 		_exit_label.modulate = Color(0.86, 0.86, 0.90)
 
 
-func update_rat_hud(rat: RatCharacter, vent: ExitVent) -> void:
+func update_rat_hud(rat: RatCharacter, vent: ExitVent = null) -> void:
 	_apply_rat_bars(rat, _primary_bar, _secondary_bar, _status_label)
-	var show_chew := vent != null and not vent.is_open and rat.can_chew_vent()
+	var active_vent: ExitVent = rat.get_active_chew_vent() if rat != null else vent
+	if active_vent == null:
+		active_vent = vent
+	var show_chew := active_vent != null and not active_vent.is_open and rat.can_chew_vent()
 	_chew_panel.visible = show_chew
 	if show_chew:
-		var pct := int(roundf(vent.get_chew_ratio() * 100.0))
-		_chew_label.text = "CHEWING VENT... %d%%" % pct if rat.is_chewing else "Hold [E / X] to Chew Vent (%d%%) — Makes Noise!" % pct
+		var pct := int(roundf(active_vent.get_chew_ratio() * 100.0))
+		_chew_label.text = "CHEWING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X] to Chew %s (%d%%) — Makes Noise!" % [active_vent.vent_label, pct]
 		_chew_bar.max_value = 1.0
-		_chew_bar.value = vent.get_chew_ratio()
+		_chew_bar.value = active_vent.get_chew_ratio()
 
 
 func update_2p_hud(p1_role: String, rat: RatCharacter, cat: CatCharacter, vent: ExitVent) -> void:
@@ -286,13 +292,16 @@ func update_2p_hud(p1_role: String, rat: RatCharacter, cat: CatCharacter, vent: 
 		if rat != null:
 			_apply_rat_bars(rat, _p2_primary_bar, _p2_secondary_bar, _p2_status_label)
 
-	var show_chew := vent != null and not vent.is_open and rat != null and rat.can_chew_vent()
+	var active_vent: ExitVent = rat.get_active_chew_vent() if rat != null else vent
+	if active_vent == null:
+		active_vent = vent
+	var show_chew := active_vent != null and not active_vent.is_open and rat != null and rat.can_chew_vent()
 	_chew_panel.visible = show_chew
 	if show_chew:
-		var pct := int(roundf(vent.get_chew_ratio() * 100.0))
-		_chew_label.text = "CHEWING VENT... %d%%" % pct if rat.is_chewing else "Hold [E / X / M] to Chew Vent (%d%%)" % pct
+		var pct := int(roundf(active_vent.get_chew_ratio() * 100.0))
+		_chew_label.text = "CHEWING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X / M] to Chew %s (%d%%)" % [active_vent.vent_label, pct]
 		_chew_bar.max_value = 1.0
-		_chew_bar.value = vent.get_chew_ratio()
+		_chew_bar.value = active_vent.get_chew_ratio()
 
 
 func update_cat_hud(cat: CatCharacter) -> void:

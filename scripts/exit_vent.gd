@@ -8,6 +8,7 @@ signal chew_noise_emitted(world_pos: Vector3, radius: float)
 const CHEW_DURATION := 4.5
 const CHEW_PING_INTERVAL := 0.75
 
+var vent_label: String = "Exit"
 var is_open: bool = false
 var chew_progress: float = 0.0
 var rat_in_chew_zone: bool = false
@@ -42,17 +43,26 @@ func get_chew_ratio() -> float:
 	return clampf(chew_progress / CHEW_DURATION, 0.0, 1.0)
 
 
-func add_chew_progress(delta: float) -> void:
+func get_interior_approach_pos() -> Vector3:
+	return to_global(Vector3(-0.85, 0.0, 0.0))
+
+
+func get_escape_target_pos() -> Vector3:
+	return to_global(Vector3(-0.30, 0.0, 0.0))
+
+
+func add_chew_progress(delta: float, emit_noise: bool = true) -> void:
 	if is_open:
 		return
 	chew_progress = minf(chew_progress + delta, CHEW_DURATION)
-	_chew_ping_timer += delta
-	if _chew_ping_timer >= CHEW_PING_INTERVAL:
-		_chew_ping_timer = 0.0
-		chew_noise_emitted.emit(global_position + Vector3(-0.7, 0.25, 0.0), 9.5)
+	if emit_noise:
+		_chew_ping_timer += delta
+		if _chew_ping_timer >= CHEW_PING_INTERVAL:
+			_chew_ping_timer = 0.0
+			chew_noise_emitted.emit(to_global(Vector3(-0.7, 0.25, 0.0)), 9.5)
 
 	if chew_progress >= CHEW_DURATION:
-		unlock(true)
+		unlock(emit_noise)
 
 
 func unlock(by_chewing: bool) -> void:

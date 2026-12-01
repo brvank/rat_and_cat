@@ -15,7 +15,10 @@ const MAP_NAMES := {
 
 var map_id: String = "kitchen"
 var exit_vent: ExitVent
+var exit_vents: Array[ExitVent] = []
 var exit_world_pos: Vector3 = Vector3(13.92, 0.0, 0.0)
+var exit_b_world_pos: Vector3 = Vector3(2.8, 0.0, 11.92)
+var exit_b_rot_y: float = -PI * 0.5
 var rat_spawn_points: Array[Vector3] = []
 var cat_spawn_point: Vector3 = Vector3(2.4, 0.05, -0.8)
 var cat_patrol_points: Array[Vector3] = []
@@ -70,12 +73,21 @@ func _exit_tree() -> void:
 
 
 func reset_round_props() -> void:
-	if exit_vent:
-		exit_vent.reset_vent()
+	for v in exit_vents:
+		if is_instance_valid(v):
+			v.reset_vent()
 	for child in _clutter_root.get_children():
 		_clutter_root.remove_child(child)
 		child.queue_free()
 	_spawn_clutter()
+
+
+func get_exit_approach_positions() -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for v in exit_vents:
+		if is_instance_valid(v):
+			pts.append(v.get_interior_approach_pos())
+	return pts
 
 
 func get_random_rat_spawn(exclude_idx: int = -1) -> Vector3:
@@ -138,6 +150,8 @@ func _build_kitchen_map() -> void:
 		_make_mat(Color(0.90, 0.85, 0.77), 0.85)
 	)
 	exit_world_pos = Vector3(13.92, 0.0, 0.0)
+	exit_b_world_pos = Vector3(2.8, 0.0, 11.92)
+	exit_b_rot_y = -PI * 0.5
 	cat_spawn_point = Vector3(2.4, 0.05, -0.8)
 
 	var cabinet_mat := _make_mat(Color(0.32, 0.45, 0.52), 0.65)
@@ -247,6 +261,8 @@ func _build_study_map() -> void:
 		_make_mat(Color(0.76, 0.70, 0.60), 0.88)
 	)
 	exit_world_pos = Vector3(13.92, 0.0, 4.5)
+	exit_b_world_pos = Vector3(0.0, 0.0, -11.92)
+	exit_b_rot_y = PI * 0.5
 	cat_spawn_point = Vector3(-0.8, 0.05, 1.8)
 
 	var shelf_wood := _make_mat(Color(0.38, 0.22, 0.14), 0.62)
@@ -352,6 +368,8 @@ func _build_garage_map() -> void:
 		_make_mat(Color(0.64, 0.68, 0.72), 0.80)
 	)
 	exit_world_pos = Vector3(13.92, 0.0, -4.5)
+	exit_b_world_pos = Vector3(-2.0, 0.0, 11.92)
+	exit_b_rot_y = -PI * 0.5
 	cat_spawn_point = Vector3(3.2, 0.05, 1.2)
 
 	var steel_blue := _make_mat(Color(0.22, 0.34, 0.48), 0.45, 0.45)
@@ -441,6 +459,8 @@ func _build_garden_map() -> void:
 		fence_mat, 4.4
 	)
 	exit_world_pos = Vector3(13.92, 0.0, 0.0)
+	exit_b_world_pos = Vector3(-8.5, 0.0, -11.92)
+	exit_b_rot_y = PI * 0.5
 	cat_spawn_point = Vector3(-1.0, 0.05, -0.5)
 
 	var planter_mat := _make_mat(Color(0.62, 0.34, 0.22), 0.82)
@@ -537,6 +557,8 @@ func _build_rooftop_map() -> void:
 		parapet_mat, 3.2
 	)
 	exit_world_pos = Vector3(13.92, 0.0, -3.5)
+	exit_b_world_pos = Vector3(1.5, 0.0, 11.92)
+	exit_b_rot_y = -PI * 0.5
 	cat_spawn_point = Vector3(-1.8, 0.05, 0.8)
 
 	var hvac_mat := _make_mat(Color(0.56, 0.60, 0.65), 0.38, 0.48)
@@ -971,10 +993,24 @@ func _on_seesaw_clattered(world_pos: Vector3, radius: float) -> void:
 
 
 func _build_exit_vent() -> void:
-	exit_vent = ExitVent.new()
-	exit_vent.name = "ExitVent"
-	exit_vent.position = exit_world_pos
-	add_child(exit_vent)
+	exit_vents.clear()
+
+	var vent_a := ExitVent.new()
+	vent_a.name = "ExitVentA"
+	vent_a.vent_label = "Exit A"
+	vent_a.position = exit_world_pos
+	vent_a.rotation.y = 0.0
+	add_child(vent_a)
+	exit_vents.append(vent_a)
+	exit_vent = vent_a
+
+	var vent_b := ExitVent.new()
+	vent_b.name = "ExitVentB"
+	vent_b.vent_label = "Exit B"
+	vent_b.position = exit_b_world_pos
+	vent_b.rotation.y = exit_b_rot_y
+	add_child(vent_b)
+	exit_vents.append(vent_b)
 
 
 func _spawn_clutter() -> void:

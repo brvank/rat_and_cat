@@ -35,6 +35,8 @@ var _rats: Array[RatCharacter] = []
 var _cats: Array[CatCharacter] = []
 var _cat_ai: CatAI
 var _rat_ai: RatAI
+var _camp_timer: float = 0.0
+var _camp_warned: bool = false
 
 
 func _ready() -> void:
@@ -112,9 +114,13 @@ func _process(delta: float) -> void:
 
 	_time_left = maxf(_time_left - delta, 0.0)
 
-	# Auto-unlock the exit in the final 60 seconds
-	if _time_left <= EXIT_AUTO_UNLOCK_TIME and not _map.exit_vent.is_open:
-		_map.exit_vent.unlock(false)
+	# Auto-unlock all exits in the final 60 seconds
+	if _time_left <= EXIT_AUTO_UNLOCK_TIME:
+		for v in _map.exit_vents:
+			if v != null and not v.is_open:
+				v.unlock(false)
+
+	_update_anti_camp(delta)
 
 	# Sync split-screen cameras in 2P mode
 	if _is_coop:
@@ -125,12 +131,22 @@ func _process(delta: float) -> void:
 		if p2_rig != null and _p2_cam != null:
 			_p2_cam.global_transform = p2_rig.get_camera_global_transform()
 
-	_hud.update_timer(_time_left, _map.exit_vent.is_open, _map.exit_vent.get_chew_ratio())
+	var open_count := 0
+	var best_chew := 0.0
+	for v in _map.exit_vents:
+		if v == null:
+			continue
+		if v.is_open:
+			open_count += 1
+		else:
+			best_chew = maxf(best_chew, v.get_chew_ratio())
+	_hud.update_timer(_time_left, open_count, _map.exit_vents.size(), best_chew)
+	var active_vent: ExitVent = _rat.get_active_chew_vent() if _rat != null else _map.exit_vent
 	if _is_coop:
-		_hud.update_2p_hud(_player_role, _rat, _cat, _map.exit_vent)
+		_hud.update_2p_hud(_player_role, _rat, _cat, active_vent)
 	else:
 		if _player_role == "rat" and _rat != null:
-			_hud.update_rat_hud(_rat, _map.exit_vent)
+			_hud.update_rat_hud(_rat, active_vent)
 			var can_chew := _rat.can_chew_vent()
 			_touch_controls.update_rat_state(_rat.is_squeezed, can_chew, _rat.is_chewing, _rat.can_climb(), _rat.is_climbing)
 		elif _player_role == "cat" and _cat != null:
@@ -227,38 +243,44 @@ func _start_match(role: String, coop: bool) -> void:
 	_player_role = role
 	_is_coop = coop
 	_time_left = ROUND_DURATION
+	_camp_timer = 0.0
+	_camp_warned = false
 	_clear_match_entities()
 	_map.reset_round_props()
 
 	var vent := _map.exit_vent
-	if not vent.chew_noise_emitted.is_connected(_on_chew_noise):
-		vent.chew_noise_emitted.connect(_on_chew_noise)
-	if not vent.vent_unlocked.is_connected(_on_vent_unlocked):
-		vent.vent_unlocked.connect(_on_vent_unlocked)
-	if not vent.rat_escaped.is_connected(_on_rat_escaped):
-		vent.rat_escaped.connect(_on_rat_escaped)
+	for v in _map.exit_vents:
+		if v == null:
+			continue
+		if not v.chew_noise_emitted.is_connected(_on_chew_noise):
+			v.chew_noise_emitted.connect(_on_chew_noise)
+		if not v.vent_unlocked.is_connected(_on_vent_unlocked):
+			v.vent_unlocked.connect(_on_vent_unlocked)
+		if not v.rat_escaped.is_connected(_on_rat_escaped):
+			v.rat_escaped.connect(_on_rat_escaped)
 
 	if coop:
 		var rat_slot := 1 if role == "rat" else 2
 		var cat_slot := 2 if role == "rat" else 1
-		_rat = _spawn_rat("Rat", true, _map.get_random_rat_spawn(), vent, rat_slot, true)
+		_rat = _spawn_rat("Rat", true, _map.get_random_rat_spawn(), _map.exit_vents, rat_slot, true)
 		_rats = [_rat]
 		_cat = _spawn_cat("Cat", true, _map.cat_spawn_point, _rats, cat_slot, true)
 		_cats = [_cat]
 
 	elif role == "rat":
-		_rat = _spawn_rat("Rat", true, _map.get_random_rat_spawn(), vent, 1, false)
+		_rat = _spawn_rat("Rat", true, _map.get_random_rat_spawn(), _map.exit_vents, 1, false)
 		_rats = [_rat]
 		_cat = _spawn_cat("Cat", false, _map.cat_spawn_point, _rats, 0, false)
 		_cats = [_cat]
 
 		_cat_ai = CatAI.new()
 		_cat_ai.name = "CatAI"
-		_cat_ai.exit_pos = vent.global_position + Vector3(-0.7, 0.0, 0.0)
+		_cat_ai.exit_pos = vent.get_interior_approach_pos()
+		_cat_ai.exit_positions.assign(_map.get_exit_approach_positions())
 		_cat.add_child(_cat_ai)
 		_cat_ai.setup(_cat, _rats, _map.cat_patrol_points, _map.cat_nav_map)
 	else:
-		_rat = _spawn_rat("Rat", false, _map.get_random_rat_spawn(), vent, 0, false)
+		_rat = _spawn_rat("Rat", false, _map.get_random_rat_spawn(), _map.exit_vents, 0, false)
 		_rats = [_rat]
 		_cat = _spawn_cat("Cat", true, _map.cat_spawn_point, _rats, 1, false)
 		_cats = [_cat]
@@ -266,7 +288,7 @@ func _start_match(role: String, coop: bool) -> void:
 		_rat_ai = RatAI.new()
 		_rat_ai.name = "RatAI"
 		_rat.add_child(_rat_ai)
-		_rat_ai.setup(_rat, _cats, vent, _map.rat_cover_points, _map.rat_nav_map)
+		_rat_ai.setup(_rat, _cats, _map.exit_vents, _map.rat_cover_points, _map.rat_nav_map)
 
 	_menu_camera.current = false
 	for r in _rats:
@@ -290,17 +312,17 @@ func _start_match(role: String, coop: bool) -> void:
 		var p2_txt := "CAT" if role == "rat" else "RAT"
 		_hud.show_toast("2P (%s): P1 %s vs P2 %s!" % [map_title, p1_txt, p2_txt], Color(0.95, 0.88, 0.38), 3.2)
 	elif role == "rat":
-		_hud.show_toast("REACH THE EAST VENT (%s)!" % map_title, Color(0.45, 0.88, 1.0), 3.0)
+		_hud.show_toast("REACH AN EXIT VENT (%s)!" % map_title, Color(0.45, 0.88, 1.0), 3.0)
 	else:
 		_hud.show_toast("HUNT THE RAT (%s)!" % map_title, Color(1.0, 0.70, 0.30), 3.0)
 
 
-func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vent: ExitVent, slot: int, coop: bool) -> RatCharacter:
+func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vents: Array, slot: int, coop: bool) -> RatCharacter:
 	var r := RatCharacter.new()
 	r.name = node_name
 	_actors_root.add_child(r)
 	r.touch_controls = _touch_controls if (is_pl and slot == 1 and not coop) else null
-	r.configure(is_pl, spawn_pos, vent, slot, coop)
+	r.configure(is_pl, spawn_pos, vents, slot, coop)
 	r.sound_ping_emitted.connect(_on_sound_ping)
 	return r
 
@@ -462,7 +484,7 @@ func _on_chew_noise(world_pos: Vector3, radius: float) -> void:
 	if _cat_ai != null:
 		_cat_ai.on_sound_ping(world_pos, radius, 1.0)
 	if _cat != null and _cat.is_player:
-		_hud.show_toast("VENT CHEWING HEARD AT EAST WALL!", Color(1.0, 0.35, 0.28), 2.0)
+		_hud.show_toast("VENT CHEWING HEARD!", Color(1.0, 0.35, 0.28), 2.0)
 		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
 		_hud.show_ping_direction(_format_ping_direction(_cat.global_position, world_pos, fwd))
 
@@ -509,6 +531,35 @@ func _on_cat_active_sense(cat_pos: Vector3) -> void:
 	if _cat != null and _cat.is_player:
 		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
 		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+
+
+func _update_anti_camp(delta: float) -> void:
+	if _cat == null or _rat == null or _map.exit_vents.is_empty():
+		return
+	var camped_vent: ExitVent = null
+	for v in _map.exit_vents:
+		if v == null:
+			continue
+		var app := v.get_interior_approach_pos()
+		if Vector2(_cat.global_position.x - app.x, _cat.global_position.z - app.z).length() < 3.6:
+			camped_vent = v
+			break
+	var rat_dist := Vector2(_cat.global_position.x - _rat.global_position.x, _cat.global_position.z - _rat.global_position.z).length()
+	if camped_vent != null and rat_dist > 5.0 and not _cat.is_pouncing():
+		_camp_timer += delta
+		if _camp_timer > 4.5:
+			_cat.is_camp_exhausted = true
+			if not _camp_warned:
+				_camp_warned = true
+				_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
+			for v in _map.exit_vents:
+				if v != null and v != camped_vent and not v.is_open:
+					v.add_chew_progress(delta * 2.5, false)
+	else:
+		_camp_timer = maxf(_camp_timer - delta * 2.0, 0.0)
+		if _camp_timer <= 0.1:
+			_camp_warned = false
+			_cat.is_camp_exhausted = false
 
 
 func _on_vent_unlocked(by_chewing: bool) -> void:
