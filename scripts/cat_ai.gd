@@ -1,0 +1,215 @@
+class_name CatAI
+extends Node
+
+enum State { PATROL, INVESTIGATE_PING, CHASE }
+
+var cat: CatCharacter
+var rat: RatCharacter
+var patrol_points: Array[Vector3] = []
+var exit_pos: Vector3 = Vector3(13.2, 0.0, 0.0)
+var exit_is_open: bool = false
+
+var _state: State = State.PATROL
+var _agent: NavigationAgent3D
+var _patrol_idx: int = 0
+var _target_pos: Vector3 = Vector3.ZERO
+var _last_seen_pos: Vector3 = Vector3.ZERO
+var _lose_sight_timer: float = 0.0
+var _investigate_wait: float = 0.0
+var _sense_timer: float = 4.5
+var _repath_timer: float = 0.0
+var _stuck_timer: float = 0.0
+var _last_progress_pos: Vector3 = Vector3.ZERO
+var _nav_ready: bool = false
+
+
+func setup(p_cat: CatCharacter, p_rat: RatCharacter, p_patrol_points: Array[Vector3], p_nav_map: RID) -> void:
+	cat = p_cat
+	rat = p_rat
+	patrol_points.assign(p_patrol_points)
+
+	_agent = NavigationAgent3D.new()
+	_agent.path_desired_distance = 0.65
+	_agent.target_desired_distance = 0.95
+	_agent.radius = 0.55
+	if p_nav_map.is_valid():
+		_agent.set_navigation_map(p_nav_map)
+	cat.add_child(_agent)
+
+	_last_progress_pos = cat.global_position
+	if not patrol_points.is_empty():
+		_patrol_idx = randi() % patrol_points.size()
+		_set_nav_target(patrol_points[_patrol_idx])
+
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
+	_nav_ready = true
+
+
+func on_sound_ping(world_pos: Vector3, _radius: float, _intensity: float) -> void:
+	if _state == State.CHASE:
+		return
+	var snapped := _snap_to_cat_nav(world_pos)
+	_state = State.INVESTIGATE_PING
+	_investigate_wait = 2.4
+	_set_nav_target(snapped)
+
+
+func _physics_process(delta: float) -> void:
+	if cat == null or rat == null or not cat.match_active or cat.is_player:
+		return
+	if not _nav_ready:
+		return
+
+	_repath_timer -= delta
+	_sense_timer -= delta
+
+	var can_see_rat := _has_sight_of_rat()
+	if can_see_rat:
+		_state = State.CHASE
+		_last_seen_pos = _snap_to_cat_nav(rat.global_position)
+		_lose_sight_timer = 3.5
+
+	cat.is_chasing_ai = (_state == State.CHASE)
+
+	var wants_pounce := false
+	var wants_sense := false
+	var pounce_aim := Vector3.ZERO
+	var move_dir := Vector3.ZERO
+
+	match _state:
+		State.PATROL:
+			if _sense_timer <= 0.0 and cat.sense_cooldown_left <= 0.0:
+				_sense_timer = randf_range(5.5, 8.5)
+				wants_sense = true
+
+			if _is_near_target(1.25) or _agent.is_navigation_finished():
+				_pick_next_patrol()
+			move_dir = _compute_move_dir(delta)
+
+		State.INVESTIGATE_PING:
+			if _is_near_target(1.35) or _agent.is_navigation_finished():
+				_investigate_wait -= delta
+				move_dir = Vector3.ZERO
+				if _investigate_wait <= 0.0:
+					_state = State.PATROL
+					_pick_next_patrol()
+			else:
+				move_dir = _compute_move_dir(delta)
+
+		State.CHASE:
+			if can_see_rat:
+				if _repath_timer <= 0.0:
+					_repath_timer = 0.20
+					_set_nav_target(_last_seen_pos)
+
+				var to_rat := rat.global_position - cat.global_position
+				to_rat.y = 0.0
+				var dist := to_rat.length()
+
+				# Direct steering if clear straight line and close
+				if dist < 5.5 and _has_clear_ground_ray(cat.global_position, rat.global_position):
+					move_dir = to_rat.normalized()
+				else:
+					move_dir = _compute_move_dir(delta)
+
+				# Pounce if in range and Rat isn't deep under an unreachable low cabinet
+				if dist >= 1.9 and dist <= 5.4 and cat.pounce_cooldown_left <= 0.0 and not cat.is_in_recovery():
+					if not rat.is_squeezed or _has_clear_ground_ray(cat.global_position, rat.global_position):
+						wants_pounce = true
+						var predicted := rat.global_position + rat.velocity * 0.22
+						pounce_aim = (predicted - cat.global_position)
+						pounce_aim.y = 0.0
+			else:
+				_lose_sight_timer -= delta
+				if _lose_sight_timer <= 0.0 or _is_near_target(1.2):
+					_state = State.PATROL
+					_pick_next_patrol()
+				else:
+					move_dir = _compute_move_dir(delta)
+
+	_check_stuck(delta)
+	cat.drive_input(move_dir, wants_pounce, pounce_aim, wants_sense, delta)
+
+
+func _compute_move_dir(_delta: float) -> Vector3:
+	if _agent == null:
+		return Vector3.ZERO
+	var next_pt := _agent.get_next_path_position()
+	var diff := next_pt - cat.global_position
+	diff.y = 0.0
+	if diff.length() < 0.08:
+		var fallback := _target_pos - cat.global_position
+		fallback.y = 0.0
+		return fallback.normalized() if fallback.length() > 0.2 else Vector3.ZERO
+	return diff.normalized()
+
+
+func _set_nav_target(pos: Vector3) -> void:
+	_target_pos = pos
+	if _agent:
+		_agent.target_position = pos
+
+
+func _pick_next_patrol() -> void:
+	if patrol_points.is_empty():
+		return
+	if exit_is_open and randf() < 0.45:
+		_set_nav_target(_snap_to_cat_nav(exit_pos))
+		return
+	_patrol_idx = (_patrol_idx + 1 + (randi() % 2)) % patrol_points.size()
+	_set_nav_target(patrol_points[_patrol_idx])
+
+
+func _snap_to_cat_nav(world_pos: Vector3) -> Vector3:
+	var nav_map := _agent.get_navigation_map()
+	if nav_map.is_valid():
+		return NavigationServer3D.map_get_closest_point(nav_map, world_pos)
+	return world_pos
+
+
+func _is_near_target(thresh: float) -> bool:
+	return Vector2(cat.global_position.x - _target_pos.x, cat.global_position.z - _target_pos.z).length() <= thresh
+
+
+func _has_sight_of_rat() -> bool:
+	var to_rat := rat.global_position - cat.global_position
+	var flat_dist := Vector2(to_rat.x, to_rat.z).length()
+	if flat_dist > 15.5:
+		return false
+
+	# Within 4.8m, Cat notices Rat from any angle if LOS is clear; further out requires forward cone
+	if flat_dist > 4.8:
+		var forward := cat.get_facing_direction()
+		var dir_flat := Vector3(to_rat.x, 0.0, to_rat.z).normalized()
+		if forward.dot(dir_flat) < 0.22: # ~155 degree FOV
+			return false
+
+	var space := cat.get_world_3d().direct_space_state
+	var from_pt := cat.global_position + Vector3(0.0, 0.72, 0.0)
+	var to_pt := rat.global_position + Vector3(0.0, 0.22, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1)
+	return space.intersect_ray(query).is_empty()
+
+
+func _has_clear_ground_ray(from_world: Vector3, to_world: Vector3) -> bool:
+	var space := cat.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(
+		from_world + Vector3(0.0, 0.35, 0.0),
+		to_world + Vector3(0.0, 0.25, 0.0),
+		1
+	)
+	return space.intersect_ray(query).is_empty()
+
+
+func _check_stuck(delta: float) -> void:
+	_stuck_timer += delta
+	if _stuck_timer < 1.1:
+		return
+	_stuck_timer = 0.0
+	var moved := cat.global_position.distance_to(_last_progress_pos)
+	_last_progress_pos = cat.global_position
+	if moved < 0.28 and not cat.is_in_recovery() and _state != State.INVESTIGATE_PING:
+		_state = State.PATROL
+		_pick_next_patrol()

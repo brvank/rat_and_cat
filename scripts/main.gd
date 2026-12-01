@@ -1,0 +1,416 @@
+class_name Main
+extends Node3D
+
+enum GameState { MENU, PLAYING, PAUSED, MATCH_END }
+
+const ROUND_DURATION := 150.0 # 2:30 match length
+const EXIT_AUTO_UNLOCK_TIME := 60.0 # Final 60s unlocks exit automatically
+
+var _state: GameState = GameState.MENU
+var _player_role: String = "rat"
+var _time_left: float = ROUND_DURATION
+var _menu_cam_angle: float = 0.0
+
+var _kitchen: KitchenBuilder
+var _hud: GameHUD
+var _sfx: SoundFX
+var _menu_camera: Camera3D
+var _vfx_root: Node3D
+var _actors_root: Node3D
+
+var _rat: RatCharacter
+var _cat: CatCharacter
+var _cat_ai: CatAI
+var _rat_ai: RatAI
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_input_actions()
+
+	_sfx = SoundFX.new()
+	_sfx.name = "SoundFX"
+	add_child(_sfx)
+
+	_kitchen = KitchenBuilder.new()
+	_kitchen.name = "Kitchen"
+	_kitchen.clutter_sound_ping.connect(_on_clutter_ping)
+	add_child(_kitchen)
+
+	_actors_root = Node3D.new()
+	_actors_root.name = "ActorsRoot"
+	add_child(_actors_root)
+
+	_vfx_root = Node3D.new()
+	_vfx_root.name = "VFXRoot"
+	add_child(_vfx_root)
+
+	_menu_camera = Camera3D.new()
+	_menu_camera.name = "MenuCamera"
+	_menu_camera.fov = 62.0
+	_menu_camera.current = true
+	add_child(_menu_camera)
+
+	_hud = GameHUD.new()
+	_hud.name = "GameHUD"
+	_hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	_hud.role_selected.connect(_on_role_selected)
+	_hud.resume_requested.connect(_on_resume_requested)
+	_hud.rematch_requested.connect(_on_rematch_requested)
+	_hud.swap_role_requested.connect(_on_swap_role_requested)
+	_hud.menu_requested.connect(_on_menu_requested)
+	add_child(_hud)
+
+	_enter_menu()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"pause"):
+		if _state == GameState.PLAYING:
+			_set_paused(true)
+		elif _state == GameState.PAUSED:
+			_set_paused(false)
+
+
+func _process(delta: float) -> void:
+	if _state == GameState.MENU:
+		_menu_cam_angle += delta * 0.16
+		var cam_pos := Vector3(cos(_menu_cam_angle) * 11.5, 5.4, sin(_menu_cam_angle) * 10.0)
+		_menu_camera.global_position = cam_pos
+		_menu_camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
+		return
+
+	if _state != GameState.PLAYING:
+		return
+
+	_time_left = maxf(_time_left - delta, 0.0)
+
+	# Auto-unlock the exit in the final 60 seconds
+	if _time_left <= EXIT_AUTO_UNLOCK_TIME and not _kitchen.exit_vent.is_open:
+		_kitchen.exit_vent.unlock(false)
+
+	_hud.update_timer(_time_left, _kitchen.exit_vent.is_open, _kitchen.exit_vent.get_chew_ratio())
+	if _player_role == "rat" and _rat != null:
+		_hud.update_rat_hud(_rat, _kitchen.exit_vent)
+	elif _player_role == "cat" and _cat != null:
+		_hud.update_cat_hud(_cat)
+
+	if _time_left <= 0.0:
+		_end_match(false, "TIME_EXPIRED")
+
+
+func _enter_menu() -> void:
+	get_tree().paused = false
+	_state = GameState.MENU
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_clear_match_entities()
+	_menu_camera.current = true
+	_hud.show_menu()
+
+
+func _start_match(role: String) -> void:
+	get_tree().paused = false
+	_player_role = role
+	_time_left = ROUND_DURATION
+	_clear_match_entities()
+	_kitchen.reset_round_props()
+
+	# Wire exit signals cleanly (disconnect first if already connected)
+	var vent := _kitchen.exit_vent
+	if not vent.chew_noise_emitted.is_connected(_on_chew_noise):
+		vent.chew_noise_emitted.connect(_on_chew_noise)
+	if not vent.vent_unlocked.is_connected(_on_vent_unlocked):
+		vent.vent_unlocked.connect(_on_vent_unlocked)
+	if not vent.rat_escaped.is_connected(_on_rat_escaped):
+		vent.rat_escaped.connect(_on_rat_escaped)
+
+	_rat = RatCharacter.new()
+	_rat.name = "Rat"
+	_actors_root.add_child(_rat)
+	_rat.configure(role == "rat", _kitchen.get_random_rat_spawn(), vent)
+	_rat.sound_ping_emitted.connect(_on_sound_ping)
+
+	_cat = CatCharacter.new()
+	_cat.name = "Cat"
+	_actors_root.add_child(_cat)
+	_cat.configure(role == "cat", _kitchen.cat_spawn_point, _rat)
+	_cat.rat_caught.connect(_on_rat_caught)
+	_cat.pounce_started.connect(_on_cat_pounce_started)
+	_cat.pounce_missed.connect(_on_cat_pounce_missed)
+	_cat.active_sense_requested.connect(_on_cat_active_sense)
+
+	if role == "rat":
+		_cat_ai = CatAI.new()
+		_cat_ai.name = "CatAI"
+		_cat.add_child(_cat_ai)
+		_cat_ai.setup(_cat, _rat, _kitchen.cat_patrol_points, _kitchen.cat_nav_map)
+	else:
+		_rat_ai = RatAI.new()
+		_rat_ai.name = "RatAI"
+		_rat.add_child(_rat_ai)
+		_rat_ai.setup(_rat, _cat, vent, _kitchen.rat_cover_points, _kitchen.rat_nav_map)
+
+	_menu_camera.current = false
+	_rat.match_active = true
+	_cat.match_active = true
+	_state = GameState.PLAYING
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_hud.show_playing(role)
+
+	if role == "rat":
+		_hud.show_toast("REACH THE EAST VENT! Hide under furniture.", Color(0.45, 0.88, 1.0), 3.0)
+	else:
+		_hud.show_toast("HUNT THE RAT! Use [Q / RMB] Sound Ping.", Color(1.0, 0.70, 0.30), 3.0)
+
+
+func _set_paused(paused: bool) -> void:
+	if paused:
+		_state = GameState.PAUSED
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_hud.show_pause(true)
+	else:
+		_state = GameState.PLAYING
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_hud.show_pause(false)
+
+
+func _end_match(rat_won: bool, reason: String) -> void:
+	if _state == GameState.MATCH_END:
+		return
+	_state = GameState.MATCH_END
+	get_tree().paused = false
+	if _rat:
+		_rat.match_active = false
+	if _cat:
+		_cat.match_active = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var player_won := (rat_won and _player_role == "rat") or (not rat_won and _player_role == "cat")
+	_sfx.play("win" if player_won else "lose")
+
+	var title_text := ""
+	var subtitle_text := ""
+	match reason:
+		"ESCAPED":
+			title_text = "YOU ESCAPED!" if player_won else "THE RAT ESCAPED!"
+			subtitle_text = "The Rat slipped safely through the Kitchen vent."
+		"CAUGHT":
+			title_text = "CAUGHT THE RAT!" if player_won else "CAPTURED!"
+			subtitle_text = "The Cat caught the Rat in the Kitchen."
+		_:
+			title_text = "TIME'S UP — CAT WINS!" if player_won else "TIME'S UP!"
+			subtitle_text = "The Rat failed to escape before 00:00."
+
+	var elapsed := ROUND_DURATION - _time_left
+	var mins_e := int(elapsed) / 60
+	var secs_e := int(elapsed) % 60
+	var role_str := "Rat" if _player_role == "rat" else "Cat"
+	var stats_text := "Played as: %s   •   Match Duration: %02d:%02d" % [role_str, mins_e, secs_e]
+	_hud.show_end_screen(player_won, title_text, subtitle_text, stats_text)
+
+
+func _clear_match_entities() -> void:
+	_rat_ai = null
+	_cat_ai = null
+	_rat = null
+	_cat = null
+	for child in _actors_root.get_children():
+		_actors_root.remove_child(child)
+		child.queue_free()
+	for child in _vfx_root.get_children():
+		_vfx_root.remove_child(child)
+		child.queue_free()
+
+
+func _spawn_ping_vfx(world_pos: Vector3, radius: float, color: Color, duration: float = 1.6) -> void:
+	var vfx := SoundPingVFX.new()
+	vfx.position = Vector3(world_pos.x, 0.02, world_pos.z)
+	vfx.setup(radius, color, duration)
+	_vfx_root.add_child(vfx)
+
+
+func _on_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_tag: String) -> void:
+	if _state != GameState.PLAYING:
+		return
+	var color := Color(1.0, 0.42, 0.16, 0.85) if _player_role == "cat" else Color(0.38, 0.86, 1.0, 0.45)
+	_spawn_ping_vfx(world_pos, radius, color, 1.45)
+	if source_tag != "sprint":
+		_sfx.play("ping", -4.0, 1.05)
+
+	if _cat_ai != null and _cat != null:
+		var dist := _cat.global_position.distance_to(world_pos)
+		if dist <= radius * 2.6:
+			_cat_ai.on_sound_ping(world_pos, radius, intensity)
+
+	if _player_role == "cat" and _cat != null:
+		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
+		_hud.show_ping_direction(_format_ping_direction(_cat.global_position, world_pos, fwd))
+
+
+func _on_clutter_ping(world_pos: Vector3, radius: float) -> void:
+	if _state != GameState.PLAYING:
+		return
+	_sfx.play("clutter", -2.0, randf_range(0.92, 1.12))
+	_on_sound_ping(world_pos, radius, 0.9, "clutter")
+	if _player_role == "cat":
+		_hud.show_toast("CLUTTER KNOCKED OVER!", Color(1.0, 0.65, 0.25), 1.8)
+
+
+func _on_chew_noise(world_pos: Vector3, radius: float) -> void:
+	if _state != GameState.PLAYING:
+		return
+	_sfx.play("chew", -3.0, randf_range(0.88, 1.15))
+	_spawn_ping_vfx(world_pos, radius, Color(1.0, 0.24, 0.20, 0.90), 1.75)
+	if _cat_ai != null:
+		_cat_ai.on_sound_ping(world_pos, radius, 1.0)
+	if _player_role == "cat" and _cat != null:
+		_hud.show_toast("VENT CHEWING HEARD AT EAST WALL!", Color(1.0, 0.35, 0.28), 2.0)
+		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
+		_hud.show_ping_direction(_format_ping_direction(_cat.global_position, world_pos, fwd))
+
+
+func _on_cat_active_sense(cat_pos: Vector3) -> void:
+	if _state != GameState.PLAYING or _rat == null:
+		return
+	_sfx.play("ping", 0.0, 0.92)
+	var noise := _rat.get_noise_level()
+	var err_min := 2.8
+	var err_max := 5.5
+	var ring_radius := 7.6
+	if noise >= 0.75:
+		err_min = 0.6
+		err_max = 1.8
+		ring_radius = 4.2
+	elif noise >= 0.30:
+		err_min = 1.6
+		err_max = 3.6
+		ring_radius = 5.8
+
+	var angle := randf() * TAU
+	var offset := Vector3(cos(angle), 0.0, sin(angle)) * randf_range(err_min, err_max)
+	var est_pos := _rat.global_position + offset
+	est_pos.x = clampf(est_pos.x, -13.2, 13.2)
+	est_pos.z = clampf(est_pos.z, -11.2, 11.2)
+
+	_spawn_ping_vfx(est_pos, ring_radius, Color(0.45, 0.85, 1.0, 0.88), 2.1)
+	if _cat_ai != null:
+		_cat_ai.on_sound_ping(est_pos, ring_radius, 0.7)
+	if _player_role == "cat":
+		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
+		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+
+
+func _on_vent_unlocked(by_chewing: bool) -> void:
+	if _state != GameState.PLAYING:
+		return
+	_sfx.play("unlock")
+	if _cat_ai != null:
+		_cat_ai.exit_is_open = true
+	if by_chewing:
+		_hud.show_toast("VENT CHEWED OPEN! EXIT IS ACTIVE!", Color(0.35, 0.96, 0.48), 3.0)
+	else:
+		_hud.show_toast("FINAL 60s — EXIT VENT UNLOCKED!", Color(0.35, 0.96, 0.48), 3.0)
+
+
+func _on_rat_escaped() -> void:
+	_end_match(true, "ESCAPED")
+
+
+func _on_rat_caught() -> void:
+	_end_match(false, "CAUGHT")
+
+
+func _on_cat_pounce_started() -> void:
+	_sfx.play("pounce")
+
+
+func _on_cat_pounce_missed() -> void:
+	_sfx.play("miss")
+	if _player_role == "cat":
+		_hud.show_toast("POUNCE MISSED — RECOVERY LOCK!", Color(1.0, 0.45, 0.30), 1.0)
+
+
+func _on_role_selected(role: String) -> void:
+	_start_match(role)
+
+
+func _on_resume_requested() -> void:
+	_set_paused(false)
+
+
+func _on_rematch_requested() -> void:
+	_start_match(_player_role)
+
+
+func _on_swap_role_requested() -> void:
+	var next_role := "cat" if _player_role == "rat" else "rat"
+	_start_match(next_role)
+
+
+func _on_menu_requested() -> void:
+	_enter_menu()
+
+
+func _format_ping_direction(from_pos: Vector3, to_pos: Vector3, forward_dir: Vector3) -> String:
+	var to_target := Vector3(to_pos.x - from_pos.x, 0.0, to_pos.z - from_pos.z)
+	var dist := int(roundf(to_target.length()))
+	if dist <= 1:
+		return "PING: Right Nearby!"
+	var dir := to_target.normalized()
+	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var f_dot := fwd.dot(dir)
+	var r_dot := right.dot(dir)
+
+	var label := ""
+	if f_dot > 0.5:
+		label = "Ahead"
+	elif f_dot < -0.5:
+		label = "Behind"
+
+	if r_dot > 0.45:
+		label = (label + "-Right") if not label.is_empty() else "Right"
+	elif r_dot < -0.45:
+		label = (label + "-Left") if not label.is_empty() else "Left"
+
+	if label.is_empty():
+		label = "Ahead"
+	return "PING: %s (~%dm)" % [label, dist]
+
+
+func _ensure_input_actions() -> void:
+	_add_key_action(&"move_forward", [KEY_W, KEY_UP])
+	_add_key_action(&"move_backward", [KEY_S, KEY_DOWN])
+	_add_key_action(&"move_left", [KEY_A, KEY_LEFT])
+	_add_key_action(&"move_right", [KEY_D, KEY_RIGHT])
+	_add_key_action(&"sprint", [KEY_SHIFT])
+	_add_key_action(&"squeeze", [KEY_C, KEY_CTRL])
+	_add_key_action(&"interact", [KEY_E])
+	_add_key_action(&"pause", [KEY_ESCAPE])
+
+	_add_key_action(&"pounce", [KEY_SPACE])
+	_add_mouse_action(&"pounce", MOUSE_BUTTON_LEFT)
+
+	_add_key_action(&"sound_ping", [KEY_Q])
+	_add_mouse_action(&"sound_ping", MOUSE_BUTTON_RIGHT)
+
+
+func _add_key_action(action_name: StringName, keys: Array) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.keycode = k as Key
+		if not InputMap.action_has_event(action_name, ev):
+			InputMap.action_add_event(action_name, ev)
+
+
+func _add_mouse_action(action_name: StringName, button: MouseButton) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	if not InputMap.action_has_event(action_name, ev):
+		InputMap.action_add_event(action_name, ev)

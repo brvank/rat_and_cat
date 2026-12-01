@@ -1,0 +1,348 @@
+class_name RatCharacter
+extends CharacterBody3D
+
+signal sound_ping_emitted(world_pos: Vector3, radius: float, intensity: float, source_tag: String)
+
+const WALK_SPEED := 4.6
+const SQUEEZE_SPEED := 3.6
+const SPRINT_SPEED := 7.6
+const GRAVITY := 20.0
+
+const MAX_STAMINA := 100.0
+const STAMINA_DRAIN := 28.0
+const STAMINA_REGEN := 18.0
+const STAMINA_REGEN_DELAY := 0.65
+const SPRINT_PING_INTERVAL := 0.60
+
+var is_player: bool = false
+var match_active: bool = false
+
+var stamina: float = MAX_STAMINA
+var is_sprinting: bool = false
+var is_squeezed: bool = false
+var is_chewing: bool = false
+
+var exit_vent: ExitVent = null
+var camera_rig: ThirdPersonCamera
+
+var _squeeze_toggled: bool = false
+var _stamina_regen_wait: float = 0.0
+var _sprint_ping_timer: float = 0.0
+var _sprint_locked: bool = false
+var _chew_wiggle_time: float = 0.0
+
+var _col_shape: CollisionShape3D
+var _stand_shape: CapsuleShape3D
+var _squeeze_shape: CapsuleShape3D
+var _ceiling_check_shape: SphereShape3D
+
+var _visual_root: Node3D
+var _facing_yaw: float = 0.0
+
+
+func _ready() -> void:
+	add_to_group(&"rat")
+	collision_layer = 2
+	collision_mask = 1 | 4 | 16
+
+	_stand_shape = CapsuleShape3D.new()
+	_stand_shape.radius = 0.19
+	_stand_shape.height = 0.48
+
+	_squeeze_shape = CapsuleShape3D.new()
+	_squeeze_shape.radius = 0.14
+	_squeeze_shape.height = 0.28
+
+	_ceiling_check_shape = SphereShape3D.new()
+	_ceiling_check_shape.radius = 0.17
+
+	_col_shape = CollisionShape3D.new()
+	_col_shape.shape = _stand_shape
+	_col_shape.position.y = 0.24
+	add_child(_col_shape)
+
+	_build_visual_mesh()
+
+	camera_rig = ThirdPersonCamera.new()
+	camera_rig.name = "CameraRig"
+	camera_rig.base_height = 0.46
+	camera_rig.spring_length = 2.5
+	camera_rig.min_pitch_deg = -45.0
+	camera_rig.max_pitch_deg = 25.0
+	add_child(camera_rig)
+	camera_rig.set_active(is_player)
+
+
+func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent) -> void:
+	is_player = player_controlled
+	exit_vent = vent
+	global_position = spawn_pos
+	velocity = Vector3.ZERO
+	stamina = MAX_STAMINA
+	is_sprinting = false
+	is_squeezed = false
+	_squeeze_toggled = false
+	is_chewing = false
+	_sprint_locked = false
+	_stamina_regen_wait = 0.0
+	_sprint_ping_timer = 0.0
+	var under_cover := has_low_ceiling()
+	_squeeze_toggled = under_cover
+	_apply_squeeze_state(under_cover)
+
+	# Face roughly toward the center of the room
+	var to_center := Vector3(0.0, 0.0, 0.0) - Vector3(spawn_pos.x, 0.0, spawn_pos.z)
+	if to_center.length() > 0.1:
+		_facing_yaw = atan2(-to_center.x, -to_center.z)
+		if _visual_root:
+			_visual_root.rotation.y = _facing_yaw
+	if camera_rig:
+		camera_rig.set_active(is_player)
+		camera_rig.reset_orientation(_facing_yaw, -0.24)
+
+
+func get_noise_level() -> float:
+	if is_chewing:
+		return 1.0
+	if is_sprinting and velocity.length() > 2.0:
+		return 0.85
+	if velocity.length() > 1.2 and not is_squeezed:
+		return 0.35
+	return 0.08
+
+
+func is_sprint_locked() -> bool:
+	return _sprint_locked
+
+
+func has_low_ceiling() -> bool:
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _ceiling_check_shape
+	query.collision_mask = 1 # World
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, 0.36, 0.0))
+	return not space.intersect_shape(query, 1).is_empty()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_player or not match_active:
+		return
+	if event.is_action_pressed(&"squeeze"):
+		_squeeze_toggled = not _squeeze_toggled
+
+
+func _physics_process(delta: float) -> void:
+	if not match_active:
+		return
+	if not is_player:
+		return
+
+	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var basis := camera_rig.get_planar_basis()
+	var move_dir := (basis * Vector3(input_vec.x, 0.0, input_vec.y))
+	move_dir.y = 0.0
+	if move_dir.length() > 0.001:
+		move_dir = move_dir.normalized()
+
+	var wants_sprint := Input.is_action_pressed(&"sprint")
+	var wants_chew := Input.is_action_pressed(&"interact")
+
+	# Auto-stand when sprinting if ceiling is clear
+	if wants_sprint and _squeeze_toggled and not has_low_ceiling():
+		_squeeze_toggled = false
+
+	drive_input(move_dir, wants_sprint, _squeeze_toggled, wants_chew, delta)
+
+
+func drive_input(move_dir: Vector3, wants_sprint: bool, wants_squeeze: bool, wants_chew: bool, delta: float) -> void:
+	# 1. Handle Squeeze & ceiling clearance check
+	var next_squeeze := wants_squeeze
+	if not next_squeeze and is_squeezed and has_low_ceiling():
+		next_squeeze = true
+	if next_squeeze != is_squeezed:
+		_apply_squeeze_state(next_squeeze)
+
+	# 2. Handle Vent Chewing
+	is_chewing = false
+	if wants_chew and exit_vent != null and not exit_vent.is_open and exit_vent.rat_in_chew_zone:
+		is_chewing = true
+		exit_vent.add_chew_progress(delta)
+		_chew_wiggle_time += delta * 24.0
+		move_dir = Vector3.ZERO
+
+	# 3. Handle Stamina & Sprint
+	var is_moving := move_dir.length() > 0.05
+	if stamina <= 0.5:
+		_sprint_locked = true
+	elif stamina >= 15.0:
+		_sprint_locked = false
+
+	var can_sprint := wants_sprint and is_moving and not is_squeezed and not is_chewing and not _sprint_locked
+	is_sprinting = can_sprint
+
+	if is_sprinting:
+		stamina = maxf(stamina - STAMINA_DRAIN * delta, 0.0)
+		_stamina_regen_wait = STAMINA_REGEN_DELAY
+		_sprint_ping_timer += delta
+		if _sprint_ping_timer >= SPRINT_PING_INTERVAL:
+			_sprint_ping_timer = 0.0
+			sound_ping_emitted.emit(global_position, 6.8, 0.72, "sprint")
+	else:
+		_sprint_ping_timer = 0.25
+		if _stamina_regen_wait > 0.0:
+			_stamina_regen_wait -= delta
+		else:
+			stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
+
+	# 4. Horizontal velocity
+	var target_speed := WALK_SPEED
+	if is_sprinting:
+		target_speed = SPRINT_SPEED
+	elif is_squeezed:
+		target_speed = SQUEEZE_SPEED
+
+	var horiz := move_dir * target_speed
+	velocity.x = lerpf(velocity.x, horiz.x, clampf(delta * 16.0, 0.0, 1.0))
+	velocity.z = lerpf(velocity.z, horiz.z, clampf(delta * 16.0, 0.0, 1.0))
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+
+	move_and_slide()
+
+	# Push light clutter bodies gently
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var collider := col.get_collider()
+		if collider is RigidBody3D:
+			var rb := collider as RigidBody3D
+			var push_dir := -col.get_normal()
+			push_dir.y = 0.15
+			rb.apply_central_impulse(push_dir.normalized() * 0.45)
+
+	# 5. Visual orientation & squish animation
+	if is_moving:
+		var target_yaw := atan2(-move_dir.x, -move_dir.z)
+		_facing_yaw = lerp_angle(_facing_yaw, target_yaw, clampf(delta * 14.0, 0.0, 1.0))
+	elif is_chewing and exit_vent != null:
+		var to_vent := exit_vent.global_position - global_position
+		_facing_yaw = lerp_angle(_facing_yaw, atan2(-to_vent.x, -to_vent.z), clampf(delta * 12.0, 0.0, 1.0))
+
+	if _visual_root:
+		_visual_root.rotation.y = _facing_yaw
+		var target_scale := Vector3(1.14, 0.56, 1.06) if is_squeezed else Vector3.ONE
+		if is_chewing:
+			target_scale += Vector3(0.0, sin(_chew_wiggle_time) * 0.06, 0.0)
+		_visual_root.scale = _visual_root.scale.lerp(target_scale, clampf(delta * 14.0, 0.0, 1.0))
+
+
+func _apply_squeeze_state(squeezed: bool) -> void:
+	is_squeezed = squeezed
+	if _col_shape:
+		if squeezed:
+			_col_shape.shape = _squeeze_shape
+			_col_shape.position.y = 0.14
+		else:
+			_col_shape.shape = _stand_shape
+			_col_shape.position.y = 0.24
+	if camera_rig:
+		if squeezed:
+			camera_rig.set_rig_profile(0.24, 1.85)
+		else:
+			camera_rig.set_rig_profile(0.46, 2.5)
+
+
+func _build_visual_mesh() -> void:
+	_visual_root = Node3D.new()
+	_visual_root.name = "VisualRoot"
+	add_child(_visual_root)
+
+	var fur_mat := StandardMaterial3D.new()
+	fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
+	fur_mat.roughness = 0.78
+
+	var pink_mat := StandardMaterial3D.new()
+	pink_mat.albedo_color = Color(0.90, 0.62, 0.66)
+	pink_mat.roughness = 0.65
+
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color(0.06, 0.06, 0.08)
+	eye_mat.roughness = 0.2
+
+	# Torso (ellipsoid sphere)
+	var body := MeshInstance3D.new()
+	var body_sph := SphereMesh.new()
+	body_sph.radius = 0.18
+	body_sph.height = 0.36
+	body.mesh = body_sph
+	body.scale = Vector3(1.0, 0.85, 1.45)
+	body.position = Vector3(0.0, 0.16, 0.04)
+	body.material_override = fur_mat
+	_visual_root.add_child(body)
+
+	# Head
+	var head := MeshInstance3D.new()
+	var head_sph := SphereMesh.new()
+	head_sph.radius = 0.12
+	head_sph.height = 0.24
+	head.mesh = head_sph
+	head.position = Vector3(0.0, 0.19, -0.20)
+	head.material_override = fur_mat
+	_visual_root.add_child(head)
+
+	# Cone Snout (points forward along -Z)
+	var snout := MeshInstance3D.new()
+	var snout_cone := CylinderMesh.new()
+	snout_cone.top_radius = 0.015
+	snout_cone.bottom_radius = 0.075
+	snout_cone.height = 0.14
+	snout.mesh = snout_cone
+	snout.rotation.x = -PI * 0.5
+	snout.position = Vector3(0.0, 0.18, -0.32)
+	snout.material_override = fur_mat
+	_visual_root.add_child(snout)
+
+	# Pink Nose
+	var nose := MeshInstance3D.new()
+	var nose_sph := SphereMesh.new()
+	nose_sph.radius = 0.025
+	nose_sph.height = 0.05
+	nose.mesh = nose_sph
+	nose.position = Vector3(0.0, 0.18, -0.39)
+	nose.material_override = pink_mat
+	_visual_root.add_child(nose)
+
+	# Ears
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var ear_sph := SphereMesh.new()
+		ear_sph.radius = 0.075
+		ear_sph.height = 0.15
+		ear.mesh = ear_sph
+		ear.scale = Vector3(0.9, 1.0, 0.32)
+		ear.position = Vector3(side * 0.09, 0.29, -0.16)
+		ear.material_override = pink_mat
+		_visual_root.add_child(ear)
+
+		var eye := MeshInstance3D.new()
+		var eye_sph := SphereMesh.new()
+		eye_sph.radius = 0.022
+		eye_sph.height = 0.044
+		eye.mesh = eye_sph
+		eye.position = Vector3(side * 0.06, 0.22, -0.28)
+		eye.material_override = eye_mat
+		_visual_root.add_child(eye)
+
+	# Tail
+	var tail := MeshInstance3D.new()
+	var tail_cyl := CylinderMesh.new()
+	tail_cyl.top_radius = 0.014
+	tail_cyl.bottom_radius = 0.032
+	tail_cyl.height = 0.44
+	tail.mesh = tail_cyl
+	tail.rotation.x = deg_to_rad(-72.0)
+	tail.position = Vector3(0.0, 0.15, 0.42)
+	tail.material_override = pink_mat
+	_visual_root.add_child(tail)
