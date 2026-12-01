@@ -27,6 +27,8 @@ const POUNCE_COOLDOWN := 2.6
 const SENSE_COOLDOWN := 4.0
 
 var is_player: bool = false
+var is_remote_puppet: bool = false
+var is_authoritative_server: bool = true
 var player_slot: int = 1
 var is_coop: bool = false
 var match_active: bool = false
@@ -57,6 +59,12 @@ var _rat_refs: Array[RatCharacter] = []
 var _visual_root: Node3D
 var _body_node: Node3D
 var _fur_mat: StandardMaterial3D
+var _net_target_pos: Vector3 = Vector3.ZERO
+var _net_target_vel: Vector3 = Vector3.ZERO
+var _net_target_yaw: float = 0.0
+var _net_anim_state: String = "idle"
+var _net_anim_params: Dictionary = {}
+var _has_net_state: bool = false
 
 
 func _ready() -> void:
@@ -96,6 +104,9 @@ func _ready() -> void:
 
 func configure(player_controlled: bool, spawn_pos: Vector3, rats: Array, p_slot: int = 1, p_coop: bool = false) -> void:
 	is_player = player_controlled
+	is_remote_puppet = false
+	is_authoritative_server = true
+	_has_net_state = false
 	player_slot = p_slot
 	is_coop = p_coop
 	input_reader.player_slot = p_slot
@@ -136,6 +147,43 @@ func get_facing_direction() -> Vector3:
 	return Vector3(-sin(_facing_yaw), 0.0, -cos(_facing_yaw)).normalized()
 
 
+func get_facing_yaw() -> float:
+	return _facing_yaw
+
+
+func get_network_state() -> Dictionary:
+	var lunge_phase := "lunge"
+	if pounce_state == PounceState.WINDUP:
+		lunge_phase = "windup"
+	elif pounce_state == PounceState.RECOVERY:
+		lunge_phase = "recovery"
+	return {
+		"pounce_state": int(pounce_state),
+		"pounce_cd": pounce_cooldown_left,
+		"sense_cd": sense_cooldown_left,
+		"anim_state": animator.current_state_name if animator != null else "idle",
+		"lunge_phase": lunge_phase,
+	}
+
+
+func apply_network_state(pos: Vector3, vel: Vector3, yaw: float, state: Dictionary) -> void:
+	if not _has_net_state or global_position.distance_to(pos) > 4.0:
+		global_position = pos
+	_net_target_pos = pos
+	_net_target_vel = vel
+	_net_target_yaw = yaw
+	_has_net_state = true
+
+	pounce_state = int(state.get("pounce_state", int(PounceState.READY))) as PounceState
+	pounce_cooldown_left = float(state.get("pounce_cd", pounce_cooldown_left))
+	sense_cooldown_left = float(state.get("sense_cd", sense_cooldown_left))
+	_net_anim_state = str(state.get("anim_state", "idle"))
+	_net_anim_params = {
+		"horiz_speed": Vector2(vel.x, vel.z).length(),
+		"lunge_phase": str(state.get("lunge_phase", "lunge")),
+	}
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_player or not match_active:
 		return
@@ -154,6 +202,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not match_active:
+		return
+	if is_remote_puppet:
+		if _has_net_state:
+			global_position = global_position.lerp(_net_target_pos, clampf(delta * 20.0, 0.0, 1.0))
+			velocity = _net_target_vel
+			_facing_yaw = lerp_angle(_facing_yaw, _net_target_yaw, clampf(delta * 20.0, 0.0, 1.0))
+			if _visual_root:
+				_visual_root.rotation.y = _facing_yaw
+		if animator:
+			animator.update_animation(delta, _net_anim_state, _net_anim_params)
+		if is_authoritative_server:
+			_check_rat_catch()
 		return
 	if not is_player:
 		return
@@ -302,7 +362,8 @@ func drive_input(
 			"lunge_phase": lunge_phase,
 		})
 
-	_check_rat_catch()
+	if is_authoritative_server:
+		_check_rat_catch()
 
 
 func _check_rat_catch() -> void:

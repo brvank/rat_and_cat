@@ -9,8 +9,17 @@ signal rematch_requested
 signal swap_role_requested
 signal menu_requested
 signal touch_mode_cycled
+signal pvp_lobby_requested
+signal pvp_host_requested(host_role: String)
+signal pvp_host_role_toggled(host_role: String)
+signal pvp_next_map_requested
+signal pvp_start_match_requested
+signal pvp_scan_requested
+signal pvp_join_ip_requested(ip_str: String)
+signal pvp_back_requested
 
 var _menu_root: Control
+var _pvp_root: Control
 var _hud_root: Control
 var _pause_root: Control
 var _end_root: Control
@@ -60,7 +69,9 @@ var _selected_map_id: String = "kitchen"
 
 # Pause & Touch widgets
 var _resume_btn: Button
+var _pause_restart_btn: Button
 var _rematch_btn: Button
+var _swap_btn: Button
 var _touch_menu_btn: Button
 var _touch_pause_btn: Button
 
@@ -68,12 +79,28 @@ var _touch_pause_btn: Button
 var _end_title_label: Label
 var _end_subtitle_label: Label
 var _end_stats_label: Label
+var _end_wait_label: Label
+
+# Wi-Fi / Hotspot PvP Lobby widgets
+var _pvp_status_label: Label
+var _pvp_host_role_btn: Button
+var _pvp_host_map_label: Label
+var _pvp_host_ip_label: Label
+var _pvp_host_btn: Button
+var _pvp_start_btn: Button
+var _pvp_scan_btn: Button
+var _pvp_rooms_box: VBoxContainer
+var _pvp_ip_input: LineEdit
+var _pvp_host_role: String = "rat"
+var _is_pvp_hud: bool = false
+var _is_pvp_host: bool = false
 
 
 func _ready() -> void:
 	layer = 10
 	_build_hud()
 	_build_menu()
+	_build_pvp_lobby()
 	_build_pause_menu()
 	_build_end_screen()
 	show_menu()
@@ -92,11 +119,87 @@ func _process(delta: float) -> void:
 
 func show_menu() -> void:
 	_menu_root.visible = true
+	if _pvp_root:
+		_pvp_root.visible = false
 	_hud_root.visible = false
 	_pause_root.visible = false
 	_end_root.visible = false
 	if _rat_btn:
 		_rat_btn.grab_focus()
+
+
+func show_pvp_lobby(suggested_ip: String, map_title: String) -> void:
+	_menu_root.visible = false
+	if _pvp_root:
+		_pvp_root.visible = true
+	_hud_root.visible = false
+	_pause_root.visible = false
+	_end_root.visible = false
+	if _pvp_host_map_label:
+		_pvp_host_map_label.text = "Map: %s" % map_title
+	if _pvp_ip_input and _pvp_ip_input.text.is_empty():
+		_pvp_ip_input.text = suggested_ip
+	update_pvp_host_info([], 42420, false, false)
+
+
+func set_pvp_status(msg: String, color: Color = Color(0.92, 0.94, 0.98)) -> void:
+	if _pvp_status_label:
+		_pvp_status_label.text = msg
+		_pvp_status_label.modulate = color
+
+
+func set_pvp_map_title(map_title: String) -> void:
+	if _pvp_host_map_label:
+		_pvp_host_map_label.text = "Map: %s" % map_title
+
+
+func update_pvp_host_info(ips: Array, port: int, is_hosting: bool, has_guest: bool) -> void:
+	if _pvp_host_ip_label:
+		if is_hosting and not ips.is_empty():
+			var ip_strs := PackedStringArray()
+			for ip in ips:
+				ip_strs.append(str(ip))
+			_pvp_host_ip_label.text = "Host IP: %s  •  Port %d" % [", ".join(ip_strs), port]
+		else:
+			_pvp_host_ip_label.text = "Tap Host Room to open Wi-Fi / Hotspot lobby"
+	if _pvp_host_btn:
+		_pvp_host_btn.text = "Restart Host Room" if is_hosting else "Create / Host Room"
+	if _pvp_start_btn:
+		_pvp_start_btn.disabled = not (is_hosting and has_guest)
+		_pvp_start_btn.text = "START PVP MATCH!" if (is_hosting and has_guest) else "Waiting for Player 2..."
+
+
+func update_pvp_discovered_rooms(rooms: Array) -> void:
+	if _pvp_rooms_box == null:
+		return
+	for ch in _pvp_rooms_box.get_children():
+		_pvp_rooms_box.remove_child(ch)
+		ch.queue_free()
+
+	if rooms.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "No nearby hosts found yet.\nMake sure both phones share Wi-Fi or Hotspot."
+		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		empty_lbl.add_theme_font_size_override("font_size", 13)
+		_pvp_rooms_box.add_child(empty_lbl)
+		return
+
+	for rm in rooms:
+		var ip_str := str(rm.get("ip", ""))
+		var map_id := str(rm.get("map_id", "kitchen"))
+		var host_role := str(rm.get("host_role", "rat"))
+		var your_role := "CAT" if host_role == "rat" else "RAT"
+		var map_name := str(MapBuilder.MAP_NAMES.get(map_id, map_id.capitalize()))
+		var btn := Button.new()
+		btn.text = "Join %s  •  You: %s  (%s)" % [map_name, your_role, ip_str]
+		btn.custom_minimum_size = Vector2(0, 38)
+		btn.pressed.connect((func(target_ip: String) -> void: pvp_join_ip_requested.emit(target_ip)).bind(ip_str))
+		_pvp_rooms_box.add_child(btn)
+
+
+func set_pvp_session_flags(is_pvp: bool, is_host: bool) -> void:
+	_is_pvp_hud = is_pvp
+	_is_pvp_host = is_host
 
 
 func set_selected_map(map_id: String) -> void:
@@ -137,6 +240,8 @@ func set_coop_mode(is_coop: bool) -> void:
 
 func show_playing(role: String, touch_active: bool = false, is_coop: bool = false) -> void:
 	_menu_root.visible = false
+	if _pvp_root:
+		_pvp_root.visible = false
 	_hud_root.visible = true
 	_pause_root.visible = false
 	_end_root.visible = false
@@ -209,6 +314,8 @@ func set_touch_mode_label(mode_str: String) -> void:
 
 func show_pause(paused: bool) -> void:
 	_pause_root.visible = paused
+	if _pause_restart_btn:
+		_pause_restart_btn.visible = (not _is_pvp_hud) or _is_pvp_host
 	if paused and _resume_btn:
 		_resume_btn.grab_focus()
 
@@ -217,13 +324,23 @@ func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats
 	_hud_root.visible = false
 	_pause_root.visible = false
 	_menu_root.visible = false
+	if _pvp_root:
+		_pvp_root.visible = false
 	_end_root.visible = true
 
 	_end_title_label.text = title_text
 	_end_title_label.modulate = Color(0.32, 0.95, 0.52) if won else Color(1.0, 0.38, 0.34)
 	_end_subtitle_label.text = subtitle_text
 	_end_stats_label.text = stats_text
+
+	var can_rematch := (not _is_pvp_hud) or _is_pvp_host
 	if _rematch_btn:
+		_rematch_btn.visible = can_rematch
+	if _swap_btn:
+		_swap_btn.visible = can_rematch
+	if _end_wait_label:
+		_end_wait_label.visible = _is_pvp_hud and not _is_pvp_host
+	if can_rematch and _rematch_btn:
 		_rematch_btn.grab_focus()
 
 
@@ -579,13 +696,20 @@ func _build_menu() -> void:
 
 	_mode_btn = Button.new()
 	_mode_btn.text = "Mode: SOLO (1P vs AI)"
-	_mode_btn.custom_minimum_size = Vector2(280, 36)
+	_mode_btn.custom_minimum_size = Vector2(240, 36)
 	_mode_btn.pressed.connect(func() -> void: mode_toggled.emit())
 	top_opts.add_child(_mode_btn)
 
+	var pvp_btn := Button.new()
+	pvp_btn.text = "Wi-Fi / Hotspot PvP"
+	pvp_btn.custom_minimum_size = Vector2(190, 36)
+	pvp_btn.modulate = Color(0.55, 0.96, 0.72)
+	pvp_btn.pressed.connect(func() -> void: pvp_lobby_requested.emit())
+	top_opts.add_child(pvp_btn)
+
 	_touch_menu_btn = Button.new()
 	_touch_menu_btn.text = "Touch Controls: Auto"
-	_touch_menu_btn.custom_minimum_size = Vector2(200, 36)
+	_touch_menu_btn.custom_minimum_size = Vector2(190, 36)
 	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
 	top_opts.add_child(_touch_menu_btn)
 
@@ -653,6 +777,175 @@ func _build_menu() -> void:
 	set_coop_mode(false)
 
 
+func _build_pvp_lobby() -> void:
+	_pvp_root = Control.new()
+	_pvp_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pvp_root.visible = false
+	add_child(_pvp_root)
+
+	var dimmer := ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.color = Color(0.05, 0.06, 0.09, 0.62)
+	_pvp_root.add_child(dimmer)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pvp_root.add_child(center)
+
+	var card := _make_panel(Vector2(860, 540))
+	card.custom_minimum_size = Vector2(860, 540)
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "WI-FI / HOTSPOT PVP (2 DEVICES)"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Connect both phones to the same Wi-Fi, OR turn on Mobile Hotspot on one phone and join it on the other."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.modulate = Color(0.80, 0.85, 0.92)
+	sub.add_theme_font_size_override("font_size", 13)
+	vb.add_child(sub)
+
+	_pvp_status_label = Label.new()
+	_pvp_status_label.text = "Choose Host on one device and Join on the other."
+	_pvp_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pvp_status_label.add_theme_font_size_override("font_size", 15)
+	vb.add_child(_pvp_status_label)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(cols)
+
+	# Left Column: HOST
+	var host_panel := _make_panel(Vector2(390, 320))
+	host_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(host_panel)
+
+	var host_vb := VBoxContainer.new()
+	host_vb.add_theme_constant_override("separation", 10)
+	host_panel.add_child(host_vb)
+
+	var host_hdr := Label.new()
+	host_hdr.text = "HOST GAME (PLAYER 1)"
+	host_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	host_hdr.add_theme_font_size_override("font_size", 18)
+	host_hdr.modulate = Color(0.45, 0.88, 1.0)
+	host_vb.add_child(host_hdr)
+
+	var map_row := HBoxContainer.new()
+	map_row.add_theme_constant_override("separation", 8)
+	host_vb.add_child(map_row)
+
+	_pvp_host_map_label = Label.new()
+	_pvp_host_map_label.text = "Map: The Kitchen"
+	_pvp_host_map_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pvp_host_map_label.add_theme_font_size_override("font_size", 14)
+	map_row.add_child(_pvp_host_map_label)
+
+	var next_map_btn := Button.new()
+	next_map_btn.text = "Next Map"
+	next_map_btn.custom_minimum_size = Vector2(100, 32)
+	next_map_btn.pressed.connect(func() -> void: pvp_next_map_requested.emit())
+	map_row.add_child(next_map_btn)
+
+	_pvp_host_role_btn = Button.new()
+	_pvp_host_role_btn.text = "Host plays: RAT  (Guest: CAT)"
+	_pvp_host_role_btn.custom_minimum_size = Vector2(0, 38)
+	_pvp_host_role_btn.pressed.connect(func() -> void:
+		_pvp_host_role = "cat" if _pvp_host_role == "rat" else "rat"
+		_pvp_host_role_btn.text = "Host plays: RAT  (Guest: CAT)" if _pvp_host_role == "rat" else "Host plays: CAT  (Guest: RAT)"
+		pvp_host_role_toggled.emit(_pvp_host_role)
+	)
+	host_vb.add_child(_pvp_host_role_btn)
+
+	_pvp_host_ip_label = Label.new()
+	_pvp_host_ip_label.text = "Tap Host Room to open Wi-Fi / Hotspot lobby"
+	_pvp_host_ip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pvp_host_ip_label.add_theme_font_size_override("font_size", 13)
+	_pvp_host_ip_label.modulate = Color(0.86, 0.92, 0.72)
+	host_vb.add_child(_pvp_host_ip_label)
+
+	_pvp_host_btn = Button.new()
+	_pvp_host_btn.text = "Create / Host Room"
+	_pvp_host_btn.custom_minimum_size = Vector2(0, 44)
+	_pvp_host_btn.pressed.connect(func() -> void: pvp_host_requested.emit(_pvp_host_role))
+	host_vb.add_child(_pvp_host_btn)
+
+	_pvp_start_btn = Button.new()
+	_pvp_start_btn.text = "Waiting for Player 2..."
+	_pvp_start_btn.disabled = true
+	_pvp_start_btn.custom_minimum_size = Vector2(0, 48)
+	_pvp_start_btn.modulate = Color(0.45, 0.98, 0.58)
+	_pvp_start_btn.pressed.connect(func() -> void: pvp_start_match_requested.emit())
+	host_vb.add_child(_pvp_start_btn)
+
+	# Right Column: JOIN
+	var join_panel := _make_panel(Vector2(390, 320))
+	join_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(join_panel)
+
+	var join_vb := VBoxContainer.new()
+	join_vb.add_theme_constant_override("separation", 8)
+	join_panel.add_child(join_vb)
+
+	var join_hdr := Label.new()
+	join_hdr.text = "JOIN GAME (PLAYER 2)"
+	join_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	join_hdr.add_theme_font_size_override("font_size", 18)
+	join_hdr.modulate = Color(1.0, 0.72, 0.34)
+	join_vb.add_child(join_hdr)
+
+	_pvp_scan_btn = Button.new()
+	_pvp_scan_btn.text = "Scan Nearby Hosts (Wi-Fi / Hotspot)"
+	_pvp_scan_btn.custom_minimum_size = Vector2(0, 38)
+	_pvp_scan_btn.pressed.connect(func() -> void: pvp_scan_requested.emit())
+	join_vb.add_child(_pvp_scan_btn)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 140)
+	join_vb.add_child(scroll)
+
+	_pvp_rooms_box = VBoxContainer.new()
+	_pvp_rooms_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pvp_rooms_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(_pvp_rooms_box)
+
+	var direct_row := HBoxContainer.new()
+	direct_row.add_theme_constant_override("separation", 8)
+	join_vb.add_child(direct_row)
+
+	_pvp_ip_input = LineEdit.new()
+	_pvp_ip_input.placeholder_text = "Host IP (e.g. 192.168.43.1)"
+	_pvp_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pvp_ip_input.custom_minimum_size = Vector2(0, 38)
+	direct_row.add_child(_pvp_ip_input)
+
+	var join_ip_btn := Button.new()
+	join_ip_btn.text = "Join IP"
+	join_ip_btn.custom_minimum_size = Vector2(96, 38)
+	join_ip_btn.pressed.connect(func() -> void: pvp_join_ip_requested.emit(_pvp_ip_input.text))
+	direct_row.add_child(join_ip_btn)
+
+	var back_btn := Button.new()
+	back_btn.text = "Back to Main Menu"
+	back_btn.custom_minimum_size = Vector2(220, 38)
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_btn.pressed.connect(func() -> void: pvp_back_requested.emit())
+	vb.add_child(back_btn)
+
+	update_pvp_discovered_rooms([])
+
+
 func _build_pause_menu() -> void:
 	_pause_root = Control.new()
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -689,11 +982,11 @@ func _build_pause_menu() -> void:
 	_resume_btn.pressed.connect(func() -> void: resume_requested.emit())
 	vb.add_child(_resume_btn)
 
-	var restart_btn := Button.new()
-	restart_btn.text = "Restart Round"
-	restart_btn.custom_minimum_size = Vector2(220, 40)
-	restart_btn.pressed.connect(func() -> void: rematch_requested.emit())
-	vb.add_child(restart_btn)
+	_pause_restart_btn = Button.new()
+	_pause_restart_btn.text = "Restart Round"
+	_pause_restart_btn.custom_minimum_size = Vector2(220, 40)
+	_pause_restart_btn.pressed.connect(func() -> void: rematch_requested.emit())
+	vb.add_child(_pause_restart_btn)
 
 	_touch_pause_btn = Button.new()
 	_touch_pause_btn.text = "Touch Controls: Auto"
@@ -748,6 +1041,14 @@ func _build_end_screen() -> void:
 	_end_stats_label.add_theme_font_size_override("font_size", 15)
 	vb.add_child(_end_stats_label)
 
+	_end_wait_label = Label.new()
+	_end_wait_label.text = "Waiting for Host to Rematch or Exit..."
+	_end_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_wait_label.modulate = Color(1.0, 0.85, 0.45)
+	_end_wait_label.add_theme_font_size_override("font_size", 15)
+	_end_wait_label.visible = false
+	vb.add_child(_end_wait_label)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 12)
@@ -759,11 +1060,11 @@ func _build_end_screen() -> void:
 	_rematch_btn.pressed.connect(func() -> void: rematch_requested.emit())
 	btn_row.add_child(_rematch_btn)
 
-	var swap_btn := Button.new()
-	swap_btn.text = "Swap Role"
-	swap_btn.custom_minimum_size = Vector2(130, 42)
-	swap_btn.pressed.connect(func() -> void: swap_role_requested.emit())
-	btn_row.add_child(swap_btn)
+	_swap_btn = Button.new()
+	_swap_btn.text = "Swap Role"
+	_swap_btn.custom_minimum_size = Vector2(130, 42)
+	_swap_btn.pressed.connect(func() -> void: swap_role_requested.emit())
+	btn_row.add_child(_swap_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Main Menu"

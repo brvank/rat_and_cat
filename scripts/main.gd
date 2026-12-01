@@ -35,9 +35,14 @@ var _rats: Array[RatCharacter] = []
 var _cats: Array[CatCharacter] = []
 var _cat_ai: CatAI
 var _rat_ai: RatAI
+var _lan: LanPvPManager
+var _is_pvp: bool = false
+var _pvp_host_role: String = "rat"
 var _camp_timer: float = 0.0
 var _camp_warned: bool = false
 var _last_countdown_sec: int = 11
+var _net_actor_timer: float = 0.0
+var _net_match_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -76,7 +81,26 @@ func _ready() -> void:
 	_hud.swap_role_requested.connect(_on_swap_role_requested)
 	_hud.menu_requested.connect(_on_menu_requested)
 	_hud.touch_mode_cycled.connect(_on_touch_mode_cycled)
+	_hud.pvp_lobby_requested.connect(_on_pvp_lobby_requested)
+	_hud.pvp_host_requested.connect(_on_pvp_host_requested)
+	_hud.pvp_host_role_toggled.connect(_on_pvp_host_role_toggled)
+	_hud.pvp_next_map_requested.connect(_on_pvp_next_map_requested)
+	_hud.pvp_start_match_requested.connect(_on_pvp_start_match_requested)
+	_hud.pvp_scan_requested.connect(_on_pvp_scan_requested)
+	_hud.pvp_join_ip_requested.connect(_on_pvp_join_ip_requested)
+	_hud.pvp_back_requested.connect(_on_pvp_back_requested)
 	add_child(_hud)
+
+	_lan = LanPvPManager.new()
+	_lan.name = "LanPvPManager"
+	_lan.host_started.connect(_on_lan_host_started)
+	_lan.peer_joined.connect(_on_lan_peer_joined)
+	_lan.peer_left.connect(_on_lan_peer_left)
+	_lan.client_connected.connect(_on_lan_client_connected)
+	_lan.client_disconnected.connect(_on_lan_client_disconnected)
+	_lan.rooms_discovered.connect(_on_lan_rooms_discovered)
+	_lan.status_changed.connect(_on_lan_status_changed)
+	add_child(_lan)
 
 	_touch_controls = TouchControls.new()
 	_touch_controls.name = "TouchControls"
@@ -113,21 +137,35 @@ func _process(delta: float) -> void:
 	if _state != GameState.PLAYING:
 		return
 
-	_time_left = maxf(_time_left - delta, 0.0)
+	var is_authority := (not _is_pvp) or _lan.is_host
+	if is_authority:
+		_time_left = maxf(_time_left - delta, 0.0)
+		# Auto-unlock all exits in the final 60 seconds
+		if _time_left <= EXIT_AUTO_UNLOCK_TIME:
+			for v in _map.exit_vents:
+				if v != null and not v.is_open:
+					v.unlock(false)
+		_update_anti_camp(delta)
+		if _is_pvp and _rat != null and _rat.is_remote_puppet and _rat.wants_chew_input:
+			var pv := _rat.get_active_chew_vent()
+			if pv != null:
+				pv.add_chew_progress(delta)
+		if _is_pvp and _rat != null and _rat.is_remote_puppet:
+			for v in _map.exit_vents:
+				if v != null and v.is_open and _rat.global_position.distance_to(v.get_escape_target_pos()) <= 0.78:
+					_on_rat_escaped()
+					break
+
 	if _time_left <= 10.5 and _time_left > 0.0:
 		var sec := int(ceilf(_time_left))
 		if sec != _last_countdown_sec and sec <= 10:
 			_last_countdown_sec = sec
 			_sfx.play("countdown", -2.0, 1.0 + float(10 - sec) * 0.03)
 
-	# Auto-unlock all exits in the final 60 seconds
-	if _time_left <= EXIT_AUTO_UNLOCK_TIME:
-		for v in _map.exit_vents:
-			if v != null and not v.is_open:
-				v.unlock(false)
-
-	_update_anti_camp(delta)
 	_update_dynamic_music()
+
+	if _is_pvp and _lan.has_opponent():
+		_sync_pvp_tick(delta)
 
 	# Sync split-screen cameras in 2P mode
 	if _is_coop:
@@ -160,7 +198,7 @@ func _process(delta: float) -> void:
 			_hud.update_cat_hud(_cat)
 			_touch_controls.update_cat_state(_cat.pounce_cooldown_left, _cat.is_in_recovery(), _cat.sense_cooldown_left)
 
-	if _time_left <= 0.0:
+	if is_authority and _time_left <= 0.0:
 		_end_match(false, "TIME_EXPIRED")
 
 
@@ -235,6 +273,10 @@ func _create_subviewport_pane() -> Array:
 func _enter_menu() -> void:
 	get_tree().paused = false
 	_state = GameState.MENU
+	_is_pvp = false
+	if _lan:
+		_lan.stop_all()
+	_hud.set_pvp_session_flags(false, false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _touch_controls:
 		_touch_controls.set_active(false)
@@ -250,6 +292,8 @@ func _enter_menu() -> void:
 
 func _start_match(role: String, coop: bool) -> void:
 	get_tree().paused = false
+	_is_pvp = false
+	_hud.set_pvp_session_flags(false, false)
 	_player_role = role
 	_is_coop = coop
 	_time_left = ROUND_DURATION
@@ -369,7 +413,8 @@ func _set_paused(paused: bool) -> void:
 		_sfx.set_music_ducked(paused)
 	if paused:
 		_state = GameState.PAUSED
-		get_tree().paused = true
+		if not _is_pvp:
+			get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if _touch_controls:
 			_touch_controls.set_active(false)
@@ -382,6 +427,15 @@ func _set_paused(paused: bool) -> void:
 
 
 func _end_match(rat_won: bool, reason: String) -> void:
+	if _state == GameState.MATCH_END:
+		return
+	if _is_pvp and _lan.is_host:
+		_rpc_end_match.rpc(rat_won, reason)
+		return
+	_apply_end_match(rat_won, reason)
+
+
+func _apply_end_match(rat_won: bool, reason: String) -> void:
 	if _state == GameState.MATCH_END:
 		return
 	_state = GameState.MATCH_END
@@ -441,7 +495,7 @@ func _end_match(rat_won: bool, reason: String) -> void:
 				title_text = "TIME'S UP — CAT WINS!" if player_won else "TIME'S UP!"
 				subtitle_text = "Time expired before escape in %s." % map_title
 
-		var role_str := "Solo " + ("Rat" if _player_role == "rat" else "Cat")
+		var role_str := ("Wi-Fi PvP " if _is_pvp else "Solo ") + ("Rat" if _player_role == "rat" else "Cat")
 		stats_text = "%s   •   %s   •   Duration: %02d:%02d" % [role_str, map_title, mins_e, secs_e]
 		_hud.show_end_screen(player_won, title_text, subtitle_text, stats_text)
 
@@ -471,6 +525,16 @@ func _spawn_ping_vfx(world_pos: Vector3, radius: float, color: Color, duration: 
 func _on_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_tag: String) -> void:
 	if _state != GameState.PLAYING:
 		return
+	if _is_pvp and not _lan.is_host:
+		if source_tag == "sprint" or source_tag == "rescue":
+			_rpc_client_sound_ping.rpc_id(1, world_pos, radius, intensity, source_tag)
+		return
+	_apply_sound_ping_local(world_pos, radius, intensity, source_tag)
+	if _is_pvp and _lan.is_host and _lan.has_opponent():
+		_rpc_sound_ping.rpc_id(_lan.opponent_peer_id, world_pos, radius, intensity, source_tag)
+
+
+func _apply_sound_ping_local(world_pos: Vector3, radius: float, intensity: float, source_tag: String) -> void:
 	var cat_is_human := _cat != null and _cat.is_player
 	var color := Color(1.0, 0.42, 0.16, 0.85) if cat_is_human else Color(0.38, 0.86, 1.0, 0.45)
 	_spawn_ping_vfx(world_pos, radius, color, 1.45)
@@ -490,8 +554,16 @@ func _on_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_
 func _on_clutter_ping(world_pos: Vector3, radius: float) -> void:
 	if _state != GameState.PLAYING:
 		return
+	if _is_pvp and not _lan.is_host:
+		return
+	_apply_clutter_ping_local(world_pos, radius)
+	if _is_pvp and _lan.is_host and _lan.has_opponent():
+		_rpc_clutter_ping.rpc_id(_lan.opponent_peer_id, world_pos, radius)
+
+
+func _apply_clutter_ping_local(world_pos: Vector3, radius: float) -> void:
 	_sfx.play_spatial("clutter", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.92, 1.12))
-	_on_sound_ping(world_pos, radius, 0.9, "clutter")
+	_apply_sound_ping_local(world_pos, radius, 0.9, "clutter")
 	if _cat != null and _cat.is_player:
 		_hud.show_toast("CLUTTER KNOCKED OVER!", Color(1.0, 0.65, 0.25), 1.8)
 
@@ -499,17 +571,33 @@ func _on_clutter_ping(world_pos: Vector3, radius: float) -> void:
 func _on_platform_sound_ping(world_pos: Vector3, radius: float, kind: String) -> void:
 	if _state != GameState.PLAYING:
 		return
+	if _is_pvp and not _lan.is_host:
+		return
+	_apply_platform_sound_local(world_pos, radius, kind)
+	if _is_pvp and _lan.is_host and _lan.has_opponent():
+		_rpc_platform_sound_ping.rpc_id(_lan.opponent_peer_id, world_pos, radius, kind)
+
+
+func _apply_platform_sound_local(world_pos: Vector3, radius: float, kind: String) -> void:
 	if kind == "bounce":
 		_sfx.play_spatial("bounce", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.95, 1.12))
-		_on_sound_ping(world_pos, radius, 0.85, "bounce")
+		_apply_sound_ping_local(world_pos, radius, 0.85, "bounce")
 	else:
 		_sfx.play_spatial("creak", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.88, 1.08))
-		_on_sound_ping(world_pos, radius, 0.75, "seesaw")
+		_apply_sound_ping_local(world_pos, radius, 0.75, "seesaw")
 
 
 func _on_chew_noise(world_pos: Vector3, radius: float) -> void:
 	if _state != GameState.PLAYING:
 		return
+	if _is_pvp and not _lan.is_host:
+		return
+	_apply_chew_noise_local(world_pos, radius)
+	if _is_pvp and _lan.is_host and _lan.has_opponent():
+		_rpc_chew_noise.rpc_id(_lan.opponent_peer_id, world_pos, radius)
+
+
+func _apply_chew_noise_local(world_pos: Vector3, radius: float) -> void:
 	_sfx.play_spatial("chew", world_pos, _get_listener_positions(), 36.0, -3.0, randf_range(0.88, 1.15))
 	_spawn_ping_vfx(world_pos, radius, Color(1.0, 0.24, 0.20, 0.90), 1.75)
 	if _cat_ai != null:
@@ -524,7 +612,25 @@ func _on_cat_active_sense(cat_pos: Vector3) -> void:
 	if _state != GameState.PLAYING or _rats.is_empty():
 		return
 	_sfx.play("ping", 0.0, 0.92)
+	if _is_pvp and not _lan.is_host:
+		_rpc_request_cat_sense.rpc_id(1, cat_pos)
+		return
 
+	var res := _compute_cat_sense_estimate(cat_pos)
+	if res.is_empty():
+		return
+	var est_pos: Vector3 = res["est_pos"]
+	var ring_radius: float = float(res["ring_radius"])
+
+	_spawn_ping_vfx(est_pos, ring_radius, Color(0.45, 0.85, 1.0, 0.88), 2.1)
+	if _cat_ai != null:
+		_cat_ai.on_sound_ping(est_pos, ring_radius, 0.7)
+	if _cat != null and _cat.is_player:
+		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
+		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+
+
+func _compute_cat_sense_estimate(cat_pos: Vector3) -> Dictionary:
 	var target_rat: RatCharacter = null
 	var best_d := INF
 	for r in _rats:
@@ -535,7 +641,7 @@ func _on_cat_active_sense(cat_pos: Vector3) -> void:
 			best_d = d
 			target_rat = r
 	if target_rat == null:
-		return
+		return {}
 
 	var noise := target_rat.get_noise_level()
 	var err_min := 2.8
@@ -555,13 +661,7 @@ func _on_cat_active_sense(cat_pos: Vector3) -> void:
 	var est_pos := target_rat.global_position + offset
 	est_pos.x = clampf(est_pos.x, -13.2, 13.2)
 	est_pos.z = clampf(est_pos.z, -11.2, 11.2)
-
-	_spawn_ping_vfx(est_pos, ring_radius, Color(0.45, 0.85, 1.0, 0.88), 2.1)
-	if _cat_ai != null:
-		_cat_ai.on_sound_ping(est_pos, ring_radius, 0.7)
-	if _cat != null and _cat.is_player:
-		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
-		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+	return {"est_pos": est_pos, "ring_radius": ring_radius}
 
 
 func _update_anti_camp(delta: float) -> void:
@@ -584,6 +684,8 @@ func _update_anti_camp(delta: float) -> void:
 				_camp_warned = true
 				_sfx.play("warning", -2.0)
 				_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
+				if _is_pvp and _lan.is_host and _lan.has_opponent():
+					_rpc_camp_warning.rpc_id(_lan.opponent_peer_id)
 			for v in _map.exit_vents:
 				if v != null and v != camped_vent and not v.is_open:
 					v.add_chew_progress(delta * 2.5, false)
@@ -597,6 +699,14 @@ func _update_anti_camp(delta: float) -> void:
 func _on_vent_unlocked(by_chewing: bool) -> void:
 	if _state != GameState.PLAYING:
 		return
+	if _is_pvp and not _lan.is_host:
+		return
+	_apply_vent_unlocked_local(by_chewing)
+	if _is_pvp and _lan.is_host and _lan.has_opponent():
+		_rpc_vent_unlocked.rpc_id(_lan.opponent_peer_id, by_chewing)
+
+
+func _apply_vent_unlocked_local(by_chewing: bool) -> void:
 	_sfx.play("unlock")
 	if _cat_ai != null:
 		_cat_ai.exit_is_open = true
@@ -607,11 +717,15 @@ func _on_vent_unlocked(by_chewing: bool) -> void:
 
 
 func _on_rat_escaped() -> void:
+	if _is_pvp and not _lan.is_host:
+		return
 	_end_match(true, "ESCAPED")
 
 
 func _on_rat_caught_target(_caught_rat: RatCharacter) -> void:
 	if _state != GameState.PLAYING:
+		return
+	if _is_pvp and not _lan.is_host:
 		return
 	_end_match(false, "CAUGHT")
 
@@ -619,6 +733,8 @@ func _on_rat_caught_target(_caught_rat: RatCharacter) -> void:
 func _on_cat_pounce_started() -> void:
 	var pos := _cat.global_position if _cat != null else Vector3.ZERO
 	_sfx.play_spatial("pounce", pos, _get_listener_positions(), 24.0, -1.0, randf_range(0.95, 1.08))
+	if _is_pvp and _lan.has_opponent():
+		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "pounce", pos)
 
 
 func _on_cat_pounce_missed() -> void:
@@ -626,6 +742,8 @@ func _on_cat_pounce_missed() -> void:
 	_sfx.play_spatial("miss", pos, _get_listener_positions(), 24.0, -1.0)
 	if _cat != null and _cat.is_player:
 		_hud.show_toast("POUNCE MISSED — RECOVERY LOCK!", Color(1.0, 0.45, 0.30), 1.0)
+	if _is_pvp and _lan.has_opponent():
+		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "miss", pos)
 
 
 func _on_rat_stepped(world_pos: Vector3, is_sprinting: bool) -> void:
@@ -634,6 +752,8 @@ func _on_rat_stepped(world_pos: Vector3, is_sprinting: bool) -> void:
 
 func _on_rat_jumped(world_pos: Vector3) -> void:
 	_sfx.play_spatial("rat_jump", world_pos, _get_listener_positions(), 16.0, -3.0, randf_range(0.95, 1.12))
+	if _is_pvp and _rat != null and _rat.is_player and _lan.has_opponent():
+		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "rat_jump", world_pos)
 
 
 func _on_rat_landed(world_pos: Vector3) -> void:
@@ -659,10 +779,14 @@ func _on_cat_stepped(world_pos: Vector3, is_running: bool) -> void:
 
 func _on_cat_jumped(world_pos: Vector3) -> void:
 	_sfx.play_spatial("cat_jump", world_pos, _get_listener_positions(), 18.0, -2.0, randf_range(0.94, 1.08))
+	if _is_pvp and _cat != null and _cat.is_player and _lan.has_opponent():
+		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "cat_jump", world_pos)
 
 
 func _on_cat_landed(world_pos: Vector3) -> void:
 	_sfx.play_spatial("land_heavy", world_pos, _get_listener_positions(), 18.0, -3.0, randf_range(0.88, 1.08))
+	if _is_pvp and _cat != null and _cat.is_player and _lan.has_opponent():
+		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "land_heavy", world_pos)
 
 
 func _get_listener_positions() -> Array[Vector3]:
@@ -686,7 +810,7 @@ func _update_dynamic_music() -> void:
 	if _cat != null and _rat != null and is_instance_valid(_cat) and is_instance_valid(_rat):
 		if _cat.is_chasing_ai or _cat.is_pouncing():
 			in_chase = true
-		elif _is_coop or _cat.is_player:
+		elif _is_coop or _is_pvp or _cat.is_player:
 			var dist := Vector2(_cat.global_position.x - _rat.global_position.x, _cat.global_position.z - _rat.global_position.z).length()
 			if dist < 7.5:
 				in_chase = true
@@ -722,10 +846,19 @@ func _on_resume_requested() -> void:
 
 
 func _on_rematch_requested() -> void:
+	if _is_pvp:
+		if _lan.is_host and _lan.has_opponent():
+			_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
+		return
 	_start_match(_player_role, _is_coop)
 
 
 func _on_swap_role_requested() -> void:
+	if _is_pvp:
+		if _lan.is_host and _lan.has_opponent():
+			_pvp_host_role = "cat" if _pvp_host_role == "rat" else "rat"
+			_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
+		return
 	var next_role := "cat" if _player_role == "rat" else "rat"
 	_start_match(next_role, _is_coop)
 
@@ -904,3 +1037,310 @@ func _add_joy_axis_action(action_name: StringName, axis: JoyAxis, axis_val: floa
 	ev.axis_value = axis_val
 	if not InputMap.action_has_event(action_name, ev):
 		InputMap.action_add_event(action_name, ev)
+
+
+# ==============================================================================
+# Wi-Fi / Android Hotspot LAN PvP Lobby & Synchronization
+# ==============================================================================
+
+func _on_pvp_lobby_requested() -> void:
+	_sfx.play("ui_click")
+	var map_title: String = MapBuilder.MAP_NAMES.get(_selected_map_id, "The Kitchen")
+	_hud.show_pvp_lobby(_lan.get_suggested_gateway_ip(), map_title)
+
+
+func _on_pvp_host_requested(host_role: String) -> void:
+	_sfx.play("ui_click")
+	_pvp_host_role = host_role
+	_lan.start_host(_selected_map_id, _pvp_host_role)
+
+
+func _on_pvp_host_role_toggled(host_role: String) -> void:
+	_sfx.play("ui_click")
+	_pvp_host_role = host_role
+	_lan.update_host_room_info(_selected_map_id, _pvp_host_role)
+	if _lan.is_host and _lan.has_opponent():
+		_rpc_sync_lobby.rpc_id(_lan.opponent_peer_id, _selected_map_id, _pvp_host_role)
+
+
+func _on_pvp_next_map_requested() -> void:
+	_sfx.play("ui_click")
+	var idx := MapBuilder.MAP_IDS.find(_selected_map_id)
+	var next_id: String = MapBuilder.MAP_IDS[(idx + 1) % MapBuilder.MAP_IDS.size()]
+	_load_map(next_id)
+	_hud.set_selected_map(_selected_map_id)
+	_hud.set_pvp_map_title(MapBuilder.MAP_NAMES.get(_selected_map_id, "The Kitchen"))
+	_lan.update_host_room_info(_selected_map_id, _pvp_host_role)
+	if _lan.is_host and _lan.has_opponent():
+		_rpc_sync_lobby.rpc_id(_lan.opponent_peer_id, _selected_map_id, _pvp_host_role)
+
+
+func _on_pvp_start_match_requested() -> void:
+	if not (_lan.is_pvp_active and _lan.is_host and _lan.has_opponent()):
+		return
+	_sfx.play("ui_confirm")
+	_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
+
+
+func _on_pvp_scan_requested() -> void:
+	_sfx.play("ui_click")
+	_lan.start_scan()
+
+
+func _on_pvp_join_ip_requested(ip_str: String) -> void:
+	_sfx.play("ui_click")
+	_lan.join_ip(ip_str)
+
+
+func _on_pvp_back_requested() -> void:
+	_sfx.play("ui_click")
+	_enter_menu()
+
+
+func _on_lan_host_started(local_ips: Array[String], port: int) -> void:
+	_hud.update_pvp_host_info(local_ips, port, true, _lan.has_opponent())
+
+
+func _on_lan_peer_joined(_peer_id: int) -> void:
+	_sfx.play("ui_confirm")
+	_hud.update_pvp_host_info(_lan.get_private_ipv4_addresses(), LanPvPManager.GAME_PORT, true, true)
+	if _lan.has_opponent():
+		_rpc_sync_lobby.rpc_id(_lan.opponent_peer_id, _selected_map_id, _pvp_host_role)
+
+
+func _on_lan_peer_left(_peer_id: int) -> void:
+	if _state != GameState.MENU:
+		_enter_menu()
+		_hud.show_toast("OPPONENT DISCONNECTED", Color(1.0, 0.45, 0.30), 3.0)
+	else:
+		_hud.update_pvp_host_info(_lan.get_private_ipv4_addresses(), LanPvPManager.GAME_PORT, true, false)
+
+
+func _on_lan_client_connected() -> void:
+	_sfx.play("ui_confirm")
+
+
+func _on_lan_client_disconnected(reason: String) -> void:
+	if _state != GameState.MENU:
+		_enter_menu()
+		_hud.show_toast("DISCONNECTED: %s" % reason.to_upper(), Color(1.0, 0.45, 0.30), 3.2)
+	else:
+		_hud.set_pvp_status(reason, Color(1.0, 0.45, 0.30))
+
+
+func _on_lan_rooms_discovered(rooms: Array[Dictionary]) -> void:
+	_hud.update_pvp_discovered_rooms(rooms)
+
+
+func _on_lan_status_changed(msg: String) -> void:
+	_hud.set_pvp_status(msg)
+
+
+func _start_pvp_match(map_id: String, host_role: String, rat_spawn: Vector3) -> void:
+	get_tree().paused = false
+	if _selected_map_id != map_id:
+		_load_map(map_id)
+		_hud.set_selected_map(_selected_map_id)
+
+	var am_host := _lan.is_host
+	_is_pvp = true
+	_is_coop = false
+	_pvp_host_role = host_role
+	_player_role = host_role if am_host else ("cat" if host_role == "rat" else "rat")
+	_hud.set_pvp_session_flags(true, am_host)
+
+	_time_left = ROUND_DURATION
+	_camp_timer = 0.0
+	_camp_warned = false
+	_last_countdown_sec = 11
+	_net_actor_timer = 0.0
+	_net_match_timer = 0.0
+	_clear_match_entities()
+	_map.reset_round_props()
+
+	if am_host:
+		for v in _map.exit_vents:
+			if v == null:
+				continue
+			if not v.chew_noise_emitted.is_connected(_on_chew_noise):
+				v.chew_noise_emitted.connect(_on_chew_noise)
+			if not v.vent_unlocked.is_connected(_on_vent_unlocked):
+				v.vent_unlocked.connect(_on_vent_unlocked)
+			if not v.rat_escaped.is_connected(_on_rat_escaped):
+				v.rat_escaped.connect(_on_rat_escaped)
+
+	var rat_is_local := (_player_role == "rat")
+	_rat = _spawn_rat("Rat", rat_is_local, rat_spawn, _map.exit_vents, 1, false)
+	_rat.is_remote_puppet = not rat_is_local
+	_rat.is_authoritative_server = am_host
+	_rats = [_rat]
+
+	var cat_is_local := (_player_role == "cat")
+	_cat = _spawn_cat("Cat", cat_is_local, _map.cat_spawn_point, _rats, 1, false)
+	_cat.is_remote_puppet = not cat_is_local
+	_cat.is_authoritative_server = am_host
+	_cats = [_cat]
+
+	_menu_camera.current = false
+	_rat.match_active = true
+	_cat.match_active = true
+	_state = GameState.PLAYING
+
+	var touch_active := _is_touch_active()
+	_hud.show_playing(_player_role, touch_active, false)
+	_sync_active_input_mode()
+	_sfx.set_music_ducked(false)
+	_sfx.play("ui_confirm", -2.0)
+	_sfx.set_music_state("stealth", true)
+
+	var map_title: String = MapBuilder.MAP_NAMES.get(_selected_map_id, "The Kitchen")
+	if _player_role == "rat":
+		_hud.show_toast("WI-FI PVP (%s): ESCAPE AS RAT!" % map_title, Color(0.45, 0.88, 1.0), 3.2)
+	else:
+		_hud.show_toast("WI-FI PVP (%s): HUNT THE RAT!" % map_title, Color(1.0, 0.70, 0.30), 3.2)
+
+
+func _sync_pvp_tick(delta: float) -> void:
+	_net_actor_timer += delta
+	if _net_actor_timer >= 0.033:
+		_net_actor_timer = 0.0
+		if _player_role == "rat" and _rat != null:
+			_rpc_sync_rat.rpc_id(
+				_lan.opponent_peer_id,
+				_rat.global_position,
+				_rat.velocity,
+				_rat.get_facing_yaw(),
+				_rat.get_network_state()
+			)
+		elif _player_role == "cat" and _cat != null:
+			_rpc_sync_cat.rpc_id(
+				_lan.opponent_peer_id,
+				_cat.global_position,
+				_cat.velocity,
+				_cat.get_facing_yaw(),
+				_cat.get_network_state()
+			)
+
+	if _lan.is_host:
+		_net_match_timer += delta
+		if _net_match_timer >= 0.066:
+			_net_match_timer = 0.0
+			var chews: Array[float] = []
+			var opens: Array[bool] = []
+			for v in _map.exit_vents:
+				if v != null:
+					chews.append(v.get_chew_ratio())
+					opens.append(v.is_open)
+			var exhausted := _cat.is_camp_exhausted if _cat != null else false
+			_rpc_sync_match_state.rpc_id(_lan.opponent_peer_id, _time_left, chews, opens, exhausted)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_lobby(map_id: String, host_role: String) -> void:
+	var your_role := "CAT" if host_role == "rat" else "RAT"
+	var map_name: String = MapBuilder.MAP_NAMES.get(map_id, map_id.capitalize())
+	_hud.set_pvp_status("Connected! Map: %s • You play: %s (Waiting for Host)" % [map_name, your_role], Color(0.45, 0.96, 0.58))
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_start_pvp_match(map_id: String, host_role: String, rat_spawn: Vector3) -> void:
+	_start_pvp_match(map_id, host_role, rat_spawn)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_sync_rat(pos: Vector3, vel: Vector3, yaw: float, state: Dictionary) -> void:
+	if _rat != null and _rat.is_remote_puppet:
+		_rat.apply_network_state(pos, vel, yaw, state)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_sync_cat(pos: Vector3, vel: Vector3, yaw: float, state: Dictionary) -> void:
+	if _cat != null and _cat.is_remote_puppet:
+		_cat.apply_network_state(pos, vel, yaw, state)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_match_state(time_left: float, chews: Array, opens: Array, cat_exhausted: bool) -> void:
+	_time_left = time_left
+	var count := mini(_map.exit_vents.size(), mini(chews.size(), opens.size()))
+	for i in count:
+		var v := _map.exit_vents[i]
+		if v != null:
+			v.apply_network_state(float(chews[i]), bool(opens[i]))
+	if _cat != null:
+		_cat.is_camp_exhausted = cat_exhausted
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_client_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_tag: String) -> void:
+	if _lan.is_host and _state == GameState.PLAYING:
+		_apply_sound_ping_local(world_pos, radius, intensity, source_tag)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_cat_sense(cat_pos: Vector3) -> void:
+	if not _lan.is_host or _state != GameState.PLAYING:
+		return
+	var res := _compute_cat_sense_estimate(cat_pos)
+	if res.is_empty():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	_rpc_show_cat_sense.rpc_id(sender_id, cat_pos, res["est_pos"], float(res["ring_radius"]))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_show_cat_sense(cat_pos: Vector3, est_pos: Vector3, ring_radius: float) -> void:
+	if _state != GameState.PLAYING:
+		return
+	_spawn_ping_vfx(est_pos, ring_radius, Color(0.45, 0.85, 1.0, 0.88), 2.1)
+	if _cat != null and _cat.is_player:
+		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
+		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_remote_sfx(sfx_name: String, world_pos: Vector3) -> void:
+	if _state == GameState.PLAYING:
+		_sfx.play_spatial(sfx_name, world_pos, _get_listener_positions(), 24.0, -2.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_tag: String) -> void:
+	if _state == GameState.PLAYING:
+		_apply_sound_ping_local(world_pos, radius, intensity, source_tag)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_clutter_ping(world_pos: Vector3, radius: float) -> void:
+	if _state == GameState.PLAYING:
+		_apply_clutter_ping_local(world_pos, radius)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_platform_sound_ping(world_pos: Vector3, radius: float, kind: String) -> void:
+	if _state == GameState.PLAYING:
+		_apply_platform_sound_local(world_pos, radius, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_chew_noise(world_pos: Vector3, radius: float) -> void:
+	if _state == GameState.PLAYING:
+		_apply_chew_noise_local(world_pos, radius)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_vent_unlocked(by_chewing: bool) -> void:
+	if _state == GameState.PLAYING:
+		_apply_vent_unlocked_local(by_chewing)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_camp_warning() -> void:
+	if _state == GameState.PLAYING:
+		_sfx.play("warning", -2.0)
+		_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_end_match(rat_won: bool, reason: String) -> void:
+	_apply_end_match(rat_won, reason)

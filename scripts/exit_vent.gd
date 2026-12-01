@@ -87,6 +87,15 @@ func is_rat_in_chew_zone(rat_node: Node) -> bool:
 	return _rats_in_chew_zone.has(rat_node)
 
 
+func apply_network_state(chew_ratio: float, open_state: bool) -> void:
+	chew_progress = clampf(chew_ratio, 0.0, 1.0) * CHEW_DURATION
+	if open_state != is_open:
+		is_open = open_state
+		if _cover_node:
+			_cover_node.visible = not is_open
+		_update_visual_state()
+
+
 func _build_visuals() -> void:
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.22, 0.25, 0.29)
