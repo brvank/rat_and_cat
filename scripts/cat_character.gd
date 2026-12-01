@@ -12,7 +12,9 @@ const PATROL_SPEED := 5.4
 const CHASE_SPEED := 7.3
 const POUNCE_SPEED := 14.5
 const RECOVERY_SPEED := 1.4
-const GRAVITY := 20.0
+const JUMP_VELOCITY := 10.6
+const JUMP_LONG_BOOST := 1.24
+const GRAVITY := 18.0
 
 const POUNCE_WINDUP_TIME := 0.12
 const POUNCE_LUNGE_TIME := 0.38
@@ -44,6 +46,8 @@ func _ready() -> void:
 	add_to_group(&"cat")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 16
+	floor_max_angle = deg_to_rad(50.0)
+	floor_snap_length = 0.25
 
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
@@ -129,11 +133,12 @@ func _physics_process(delta: float) -> void:
 
 	var wants_pounce := _queued_pounce or Input.is_action_just_pressed(&"pounce") or (touch_controls != null and touch_controls.visible and touch_controls.consume_pounce())
 	var wants_sense := _queued_sense or Input.is_action_just_pressed(&"sound_ping") or (touch_controls != null and touch_controls.visible and touch_controls.consume_ping())
+	var wants_jump := Input.is_action_just_pressed(&"jump") or (touch_controls != null and touch_controls.visible and touch_controls.consume_jump())
 	_queued_pounce = false
 	_queued_sense = false
 	var pounce_aim := camera_rig.get_look_direction()
 
-	drive_input(move_dir, wants_pounce, pounce_aim, wants_sense, delta)
+	drive_input(move_dir, wants_pounce, pounce_aim, wants_sense, delta, wants_jump)
 
 
 func drive_input(
@@ -141,7 +146,8 @@ func drive_input(
 	wants_pounce: bool,
 	pounce_aim: Vector3,
 	wants_sense: bool,
-	delta: float
+	delta: float,
+	wants_jump: bool = false
 ) -> void:
 	if pounce_cooldown_left > 0.0:
 		pounce_cooldown_left = maxf(pounce_cooldown_left - delta, 0.0)
@@ -191,15 +197,20 @@ func drive_input(
 			if _state_timer <= 0.0:
 				pounce_state = PounceState.READY
 
-	var accel := 22.0 if pounce_state == PounceState.LUNGING else 14.0
-	velocity.x = lerpf(velocity.x, horiz_vel.x, clampf(delta * accel, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, horiz_vel.z, clampf(delta * accel, 0.0, 1.0))
+	var speed_mult := 1.0 if is_on_floor() else JUMP_LONG_BOOST
+	var accel := 22.0 if pounce_state == PounceState.LUNGING else (14.0 if is_on_floor() else 6.5)
+	velocity.x = lerpf(velocity.x, horiz_vel.x * speed_mult, clampf(delta * accel, 0.0, 1.0))
+	velocity.z = lerpf(velocity.z, horiz_vel.z * speed_mult, clampf(delta * accel, 0.0, 1.0))
 
-	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
+	if is_on_floor():
+		if velocity.y < 0.0:
+			velocity.y = 0.0
+		if wants_jump and pounce_state == PounceState.READY:
+			velocity.y = JUMP_VELOCITY
 	else:
-		velocity.y = 0.0
+		velocity.y -= GRAVITY * delta
 
+	floor_snap_length = 0.25 if velocity.y <= 0.05 else 0.0
 	move_and_slide()
 
 	# Visual orientation & pounce posture

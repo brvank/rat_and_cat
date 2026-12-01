@@ -16,6 +16,9 @@ var _repath_timer: float = 0.0
 var _stuck_timer: float = 0.0
 var _last_progress_pos: Vector3 = Vector3.ZERO
 var _nav_ready: bool = false
+var _link_timer: float = 0.0
+var _link_exit_pos: Vector3 = Vector3.ZERO
+var _link_type: String = ""
 
 
 func setup(
@@ -36,6 +39,7 @@ func setup(
 	_agent.radius = 0.20
 	if p_rat_nav_map.is_valid():
 		_agent.set_navigation_map(p_rat_nav_map)
+	_agent.link_reached.connect(_on_link_reached)
 	rat.add_child(_agent)
 
 	_last_progress_pos = rat.global_position
@@ -73,6 +77,8 @@ func _physics_process(delta: float) -> void:
 	var wants_sprint := false
 	var wants_squeeze := false
 	var wants_chew := false
+	var wants_jump := false
+	var climb_dir_y := 0.0
 
 	match _state:
 		State.FLEE:
@@ -153,8 +159,39 @@ func _physics_process(delta: float) -> void:
 		wants_squeeze = true
 		wants_sprint = false
 
+	# Handle Climbable / Jump NavigationLinks
+	if _link_timer > 0.0:
+		_link_timer -= delta
+		var to_exit := _link_exit_pos - rat.global_position
+		var horiz_exit := Vector2(to_exit.x, to_exit.z).length()
+		if horiz_exit < 0.75 and absf(to_exit.y) < 0.45:
+			_link_timer = 0.0
+		else:
+			var flat_dir := Vector3(to_exit.x, 0.0, to_exit.z)
+			if flat_dir.length() > 0.05:
+				move_dir = flat_dir.normalized()
+			if _link_type == "climb":
+				wants_squeeze = false
+				wants_sprint = false
+				climb_dir_y = 1.0 if to_exit.y >= -0.2 else -1.0
+				if not rat.is_climbing and rat.can_climb():
+					wants_jump = true
+			elif _link_type == "jump":
+				wants_squeeze = false
+				if rat.is_on_floor() and to_exit.y > 0.25:
+					wants_jump = true
+
 	_check_stuck(delta)
-	rat.drive_input(move_dir, wants_sprint, wants_squeeze, wants_chew, delta)
+	rat.drive_input(move_dir, wants_sprint, wants_squeeze, wants_chew, delta, wants_jump, climb_dir_y)
+
+
+func _on_link_reached(details: Dictionary) -> void:
+	_link_exit_pos = details.get("link_exit_position", rat.global_position)
+	var owner: Variant = details.get("owner")
+	_link_type = "jump"
+	if owner is NavigationLink3D:
+		_link_type = str((owner as NavigationLink3D).get_meta(&"link_type", "jump"))
+	_link_timer = 2.0 if _link_type == "climb" else 0.95
 
 
 func _compute_move_dir() -> Vector3:
@@ -225,7 +262,8 @@ func _pick_flee_cover() -> void:
 
 
 func _is_near_target(thresh: float) -> bool:
-	return Vector2(rat.global_position.x - _target_pos.x, rat.global_position.z - _target_pos.z).length() <= thresh
+	var horiz := Vector2(rat.global_position.x - _target_pos.x, rat.global_position.z - _target_pos.z).length()
+	return horiz <= thresh and absf(rat.global_position.y - _target_pos.y) <= 1.05
 
 
 func _has_los_to_cat() -> bool:

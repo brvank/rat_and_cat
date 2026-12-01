@@ -21,6 +21,9 @@ var _repath_timer: float = 0.0
 var _stuck_timer: float = 0.0
 var _last_progress_pos: Vector3 = Vector3.ZERO
 var _nav_ready: bool = false
+var _jump_link_timer: float = 0.0
+var _jump_exit_pos: Vector3 = Vector3.ZERO
+var _needs_jump_trigger: bool = false
 
 
 func setup(p_cat: CatCharacter, p_rat: RatCharacter, p_patrol_points: Array[Vector3], p_nav_map: RID) -> void:
@@ -34,6 +37,7 @@ func setup(p_cat: CatCharacter, p_rat: RatCharacter, p_patrol_points: Array[Vect
 	_agent.radius = 0.55
 	if p_nav_map.is_valid():
 		_agent.set_navigation_map(p_nav_map)
+	_agent.link_reached.connect(_on_link_reached)
 	cat.add_child(_agent)
 
 	_last_progress_pos = cat.global_position
@@ -75,8 +79,19 @@ func _physics_process(delta: float) -> void:
 
 	var wants_pounce := false
 	var wants_sense := false
+	var wants_jump := _needs_jump_trigger
+	_needs_jump_trigger = false
 	var pounce_aim := Vector3.ZERO
 	var move_dir := Vector3.ZERO
+
+	if _jump_link_timer > 0.0:
+		_jump_link_timer -= delta
+		var to_exit := _jump_exit_pos - cat.global_position
+		to_exit.y = 0.0
+		if to_exit.length() < 0.7 and absf(_jump_exit_pos.y - cat.global_position.y) < 0.8:
+			_jump_link_timer = 0.0
+		else:
+			move_dir = to_exit.normalized() if to_exit.length() > 0.05 else Vector3.ZERO
 
 	match _state:
 		State.PATROL:
@@ -84,19 +99,21 @@ func _physics_process(delta: float) -> void:
 				_sense_timer = randf_range(5.5, 8.5)
 				wants_sense = true
 
-			if _is_near_target(1.25) or _agent.is_navigation_finished():
-				_pick_next_patrol()
-			move_dir = _compute_move_dir(delta)
+			if _jump_link_timer <= 0.0:
+				if _is_near_target(1.25) or _agent.is_navigation_finished():
+					_pick_next_patrol()
+				move_dir = _compute_move_dir(delta)
 
 		State.INVESTIGATE_PING:
-			if _is_near_target(1.35) or _agent.is_navigation_finished():
-				_investigate_wait -= delta
-				move_dir = Vector3.ZERO
-				if _investigate_wait <= 0.0:
-					_state = State.PATROL
-					_pick_next_patrol()
-			else:
-				move_dir = _compute_move_dir(delta)
+			if _jump_link_timer <= 0.0:
+				if _is_near_target(1.35) or _agent.is_navigation_finished():
+					_investigate_wait -= delta
+					move_dir = Vector3.ZERO
+					if _investigate_wait <= 0.0:
+						_state = State.PATROL
+						_pick_next_patrol()
+				else:
+					move_dir = _compute_move_dir(delta)
 
 		State.CHASE:
 			if can_see_rat:
@@ -107,15 +124,22 @@ func _physics_process(delta: float) -> void:
 				var to_rat := rat.global_position - cat.global_position
 				to_rat.y = 0.0
 				var dist := to_rat.length()
+				var y_diff := rat.global_position.y - cat.global_position.y
 
-				# Direct steering if clear straight line and close
-				if dist < 5.5 and _has_clear_ground_ray(cat.global_position, rat.global_position):
-					move_dir = to_rat.normalized()
-				else:
-					move_dir = _compute_move_dir(delta)
+				if _jump_link_timer <= 0.0:
+					# Direct steering if clear straight line on same elevation
+					if dist < 5.5 and absf(y_diff) < 0.75 and _has_clear_ground_ray(cat.global_position, rat.global_position):
+						move_dir = to_rat.normalized()
+					else:
+						move_dir = _compute_move_dir(delta)
 
-				# Pounce if in range and Rat isn't deep under an unreachable low cabinet
-				if dist >= 1.9 and dist <= 5.4 and cat.pounce_cooldown_left <= 0.0 and not cat.is_in_recovery():
+					# Jump up if Rat is directly above on a jumpable ledge
+					if y_diff > 0.6 and y_diff < 2.9 and dist < 3.8 and cat.is_on_floor():
+						wants_jump = true
+						move_dir = to_rat.normalized() if dist > 0.1 else move_dir
+
+				# Pounce if in range on similar elevation and Rat isn't deep under an unreachable low cabinet
+				if dist >= 1.9 and dist <= 5.4 and absf(y_diff) < 0.9 and cat.pounce_cooldown_left <= 0.0 and not cat.is_in_recovery():
 					if not rat.is_squeezed or _has_clear_ground_ray(cat.global_position, rat.global_position):
 						wants_pounce = true
 						var predicted := rat.global_position + rat.velocity * 0.22
@@ -126,11 +150,19 @@ func _physics_process(delta: float) -> void:
 				if _lose_sight_timer <= 0.0 or _is_near_target(1.2):
 					_state = State.PATROL
 					_pick_next_patrol()
-				else:
+				elif _jump_link_timer <= 0.0:
 					move_dir = _compute_move_dir(delta)
 
 	_check_stuck(delta)
-	cat.drive_input(move_dir, wants_pounce, pounce_aim, wants_sense, delta)
+	cat.drive_input(move_dir, wants_pounce, pounce_aim, wants_sense, delta, wants_jump)
+
+
+func _on_link_reached(details: Dictionary) -> void:
+	var exit_pt: Vector3 = details.get("link_exit_position", cat.global_position)
+	_jump_exit_pos = exit_pt
+	_jump_link_timer = 1.05
+	if exit_pt.y > cat.global_position.y + 0.35:
+		_needs_jump_trigger = true
 
 
 func _compute_move_dir(_delta: float) -> Vector3:
@@ -170,7 +202,8 @@ func _snap_to_cat_nav(world_pos: Vector3) -> Vector3:
 
 
 func _is_near_target(thresh: float) -> bool:
-	return Vector2(cat.global_position.x - _target_pos.x, cat.global_position.z - _target_pos.z).length() <= thresh
+	var horiz := Vector2(cat.global_position.x - _target_pos.x, cat.global_position.z - _target_pos.z).length()
+	return horiz <= thresh and absf(cat.global_position.y - _target_pos.y) <= 1.25
 
 
 func _has_sight_of_rat() -> bool:

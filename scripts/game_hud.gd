@@ -93,8 +93,8 @@ func show_playing(role: String, touch_active: bool = false) -> void:
 	else:
 		_role_label.text = "ROLE: CAT"
 		_role_label.modulate = Color(1.0, 0.68, 0.30)
-		_objective_label.text = "Track pings [Q / Y] and catch the Rat [Space / RB]!"
-		_primary_bar_label.text = "Pounce [Space / LMB / RB]"
+		_objective_label.text = "Jump [Space/A], Ping [Q/Y], Pounce [LMB/F/RB]!"
+		_primary_bar_label.text = "Pounce [LMB / F / RB / RT]"
 		_secondary_bar_label.text = "Sound Ping Sense [Q / RMB / Y]"
 	if _chew_panel:
 		_chew_panel.visible = false
@@ -199,8 +199,12 @@ func update_rat_hud(rat: RatCharacter, vent: ExitVent) -> void:
 	else:
 		_secondary_bar.modulate = Color(0.40, 0.90, 0.55)
 
-	var squeeze_text := "SQUEEZED (Silent / Fits Gaps)" if rat.is_squeezed else "STANDING (Press C / Ctrl to Squeeze)"
-	if rat.is_sprinting:
+	var squeeze_text := "SQUEEZED (Silent / Fits Gaps)" if rat.is_squeezed else "Jump [Space/A] • Squeeze [C/B]"
+	if rat.is_climbing:
+		squeeze_text = "CLIMBING! (W Up / S Down / Space Hop)"
+	elif rat.can_climb():
+		squeeze_text = "Near Climbable — Move or [Space/A] to Climb!"
+	elif rat.is_sprinting:
 		squeeze_text = "SPRINTING! (Making Noise)"
 	_status_label.text = squeeze_text
 
@@ -225,7 +229,7 @@ func update_cat_hud(cat: CatCharacter) -> void:
 		_status_label.text = "POUNCING!"
 	elif cat.pounce_cooldown_left <= 0.0:
 		_primary_bar.modulate = Color(0.35, 0.96, 0.50)
-		_status_label.text = "Pounce READY [Space / LMB]"
+		_status_label.text = "Pounce READY [LMB / F / RB] • Jump [Space/A]"
 	else:
 		_primary_bar.modulate = Color(0.95, 0.65, 0.25)
 		_status_label.text = "Pounce Cooldown: %.1fs" % cat.pounce_cooldown_left
@@ -421,7 +425,7 @@ func _build_menu() -> void:
 	# Rat Role Card
 	_rat_btn = _make_role_card(
 		"PLAY AS RAT",
-		"Small, nimble prey.\n• Sprint: Shift / LB / LT / Touch\n• Squeeze: C / B / Touch\n• Chew Vent: E / X / Touch",
+		"Small, nimble prey.\n• Sprint: Shift / LB • Jump/Climb: Space / A\n• Squeeze: C / B • Chew Vent: E / X\n• Can climb ropes, curtains & stands!",
 		Color(0.24, 0.58, 0.78)
 	)
 	_rat_btn.pressed.connect(func() -> void: role_selected.emit("rat"))
@@ -430,7 +434,7 @@ func _build_menu() -> void:
 	# Cat Role Card
 	var cat_btn := _make_role_card(
 		"PLAY AS CAT",
-		"Fast, relentless hunter.\n• Pounce: Space / LMB / RB / RT / A\n• Sound Ping: Q / RMB / LB / Y\n• Catch the Rat before 00:00!",
+		"Fast, high-leaping hunter.\n• High Jump: Space / A (reaches shelves!)\n• Pounce: LMB / F / RB / RT\n• Sound Ping: Q / RMB / LB / Y",
 		Color(0.82, 0.44, 0.18)
 	)
 	cat_btn.pressed.connect(func() -> void: role_selected.emit("cat"))

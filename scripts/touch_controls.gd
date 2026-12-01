@@ -12,6 +12,7 @@ var chew_held: bool = false
 
 var _role: String = "rat"
 var _squeeze_queued: bool = false
+var _jump_queued: bool = false
 var _pounce_queued: bool = false
 var _ping_queued: bool = false
 
@@ -23,6 +24,7 @@ var _look_touch_id: int = -1
 var _sprint_touch_id: int = -1
 var _chew_touch_id: int = -1
 var _squeeze_touch_id: int = -1
+var _jump_touch_id: int = -1
 var _pounce_touch_id: int = -1
 var _ping_touch_id: int = -1
 var _pause_touch_id: int = -1
@@ -37,12 +39,14 @@ var _joy_canvas: Control
 var _btn_sprint: PanelContainer
 var _btn_squeeze: PanelContainer
 var _btn_chew: PanelContainer
+var _btn_jump: PanelContainer
 var _btn_pounce: PanelContainer
 var _btn_ping: PanelContainer
 var _btn_pause: PanelContainer
 
 var _lbl_squeeze: Label
 var _lbl_chew: Label
+var _lbl_jump: Label
 var _lbl_pounce: Label
 var _lbl_ping: Label
 
@@ -65,8 +69,11 @@ func set_role(role: String) -> void:
 	_btn_sprint.visible = is_rat
 	_btn_squeeze.visible = is_rat
 	_btn_chew.visible = is_rat
+	_btn_jump.visible = true
 	_btn_pounce.visible = not is_rat
 	_btn_ping.visible = not is_rat
+	if _lbl_jump:
+		_lbl_jump.text = "JUMP"
 	reset_state()
 
 
@@ -82,6 +89,7 @@ func reset_state() -> void:
 	_sprint_touch_id = -1
 	_chew_touch_id = -1
 	_squeeze_touch_id = -1
+	_jump_touch_id = -1
 	_pounce_touch_id = -1
 	_ping_touch_id = -1
 	_pause_touch_id = -1
@@ -90,6 +98,7 @@ func reset_state() -> void:
 	sprint_held = false
 	chew_held = false
 	_squeeze_queued = false
+	_jump_queued = false
 	_pounce_queued = false
 	_ping_queued = false
 
@@ -106,6 +115,12 @@ func consume_squeeze() -> bool:
 	return val
 
 
+func consume_jump() -> bool:
+	var val := _jump_queued
+	_jump_queued = false
+	return val
+
+
 func consume_pounce() -> bool:
 	var val := _pounce_queued
 	_pounce_queued = false
@@ -118,12 +133,20 @@ func consume_ping() -> bool:
 	return val
 
 
-func update_rat_state(is_squeezed: bool, can_chew: bool, is_chewing: bool) -> void:
+func update_rat_state(is_squeezed: bool, can_chew: bool, is_chewing: bool, can_climb_now: bool = false, is_climbing: bool = false) -> void:
 	if not visible or _role != "rat":
 		return
 	if _lbl_squeeze:
 		_lbl_squeeze.text = "STAND" if is_squeezed else "SQUEEZE"
 	_set_btn_highlight(_btn_squeeze, is_squeezed, Color(0.24, 0.72, 0.88, 0.82))
+	if _lbl_jump:
+		if is_climbing:
+			_lbl_jump.text = "HOP OFF"
+		elif can_climb_now:
+			_lbl_jump.text = "CLIMB"
+		else:
+			_lbl_jump.text = "JUMP"
+	_set_btn_highlight(_btn_jump, can_climb_now or is_climbing, Color(0.32, 0.78, 0.44, 0.84))
 	if _btn_chew:
 		_btn_chew.modulate.a = 1.0 if can_chew else 0.38
 		_lbl_chew.text = "CHEWING" if is_chewing else "CHEW"
@@ -178,6 +201,12 @@ func _handle_pointer_down(idx: int, pos: Vector2) -> void:
 	if _btn_pause.get_global_rect().has_point(pos):
 		_pause_touch_id = idx
 		_set_btn_pressed(_btn_pause, true)
+		return
+
+	if _btn_jump.visible and _btn_jump.get_global_rect().has_point(pos):
+		_jump_touch_id = idx
+		_jump_queued = true
+		_set_btn_pressed(_btn_jump, true)
 		return
 
 	if _role == "rat":
@@ -257,6 +286,9 @@ func _handle_pointer_up(idx: int) -> void:
 	elif idx == _squeeze_touch_id:
 		_squeeze_touch_id = -1
 		_set_btn_pressed(_btn_squeeze, false)
+	elif idx == _jump_touch_id:
+		_jump_touch_id = -1
+		_set_btn_pressed(_btn_jump, false)
 	elif idx == _pounce_touch_id:
 		_pounce_touch_id = -1
 		_set_btn_pressed(_btn_pounce, false)
@@ -320,8 +352,15 @@ func _build_ui() -> void:
 	var ping_pair := _make_touch_button("PING", Vector2(92, 92), Color(0.22, 0.54, 0.78, 0.78), 16)
 	_btn_ping = ping_pair[0]
 	_lbl_ping = ping_pair[1]
-	_place_bottom_right(_btn_ping, 154, 42, 92, 92)
+	_place_bottom_right(_btn_ping, 154, 34, 92, 92)
 	_root.add_child(_btn_ping)
+
+	# Shared Jump / Climb button (consistent diagonal slot)
+	var jump_pair := _make_touch_button("JUMP", Vector2(90, 90), Color(0.28, 0.62, 0.36, 0.80), 15)
+	_btn_jump = jump_pair[0]
+	_lbl_jump = jump_pair[1]
+	_place_bottom_right(_btn_jump, 152, 144, 90, 90)
+	_root.add_child(_btn_jump)
 
 
 func _place_bottom_right(ctrl: Control, right_margin: float, bottom_margin: float, w: float, h: float) -> void:
@@ -380,7 +419,7 @@ func _set_btn_highlight(panel: PanelContainer, highlighted: bool, hi_color: Colo
 
 
 func _refresh_button_visuals() -> void:
-	for btn in [_btn_sprint, _btn_squeeze, _btn_chew, _btn_pounce, _btn_ping, _btn_pause]:
+	for btn in [_btn_sprint, _btn_squeeze, _btn_chew, _btn_jump, _btn_pounce, _btn_ping, _btn_pause]:
 		_set_btn_pressed(btn, false)
 
 

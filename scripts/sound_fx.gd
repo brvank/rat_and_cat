@@ -21,6 +21,7 @@ func _ready() -> void:
 	_streams["chew"] = _make_noise_burst(0.10, 0.25)
 	_streams["unlock"] = _make_chord([523.25, 659.25, 783.99], 0.45, 0.35)
 	_streams["clutter"] = _make_tone(780.0, 310.0, 0.14, 0.30)
+	_streams["bounce"] = _make_tone(260.0, 820.0, 0.24, 0.36)
 	_streams["win"] = _make_chord([523.25, 659.25, 783.99, 1046.5], 0.65, 0.40)
 	_streams["lose"] = _make_tone(260.0, 110.0, 0.55, 0.40)
 	_streams["step"] = _make_noise_burst(0.05, 0.12)

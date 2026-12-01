@@ -2,6 +2,7 @@ class_name KitchenBuilder
 extends Node3D
 
 signal clutter_sound_ping(world_pos: Vector3, radius: float)
+signal platform_sound_ping(world_pos: Vector3, radius: float, kind: String)
 
 var exit_vent: ExitVent
 var rat_spawn_points: Array[Vector3] = []
@@ -14,6 +15,7 @@ var rat_nav_map: RID
 
 var _nav_geo_root: Node3D
 var _clutter_root: Node3D
+var _platforms_root: Node3D
 var _cat_nav_region: NavigationRegion3D
 var _rat_nav_region: NavigationRegion3D
 
@@ -41,12 +43,18 @@ func _ready() -> void:
 	_clutter_root.name = "ClutterRoot"
 	add_child(_clutter_root)
 
+	_platforms_root = Node3D.new()
+	_platforms_root.name = "PlatformsRoot"
+	add_child(_platforms_root)
+
 	_build_room_shell()
 	_build_furniture()
+	_build_vertical_platforms()
 	_build_exit_vent()
 	_define_waypoints()
 	_spawn_clutter()
 	_setup_navigation()
+	_setup_nav_links()
 
 
 func _exit_tree() -> void:
@@ -213,6 +221,226 @@ func _build_furniture() -> void:
 		[Vector2(-0.82, -0.58), Vector2(0.82, -0.58), Vector2(-0.82, 0.58), Vector2(0.82, 0.58)], Vector2(0.22, 0.22))
 
 
+func _build_vertical_platforms() -> void:
+	var ramp_mat := _make_mat(Color(0.76, 0.58, 0.36), 0.58)
+	var shelf_mat := _make_mat(Color(0.50, 0.36, 0.24), 0.62)
+	var rope_mat := _make_mat(Color(0.84, 0.72, 0.46), 0.85)
+	var curtain_mat := _make_mat(Color(0.78, 0.32, 0.28), 0.82)
+
+	# --- A. ELEVATED JUMPABLE PLATFORMS ---
+	# 1. Stepping Crates near Center Island (small hops for Rat: 0.0 -> 0.70 -> 1.40; Cat jumps straight over)
+	_add_static_box("StepCrateA", Vector3(1.3, 0.70, 1.3), Vector3(-5.0, 0.35, -2.5), _mat_wood)
+	_add_static_box("StepCrateB", Vector3(1.3, 1.40, 1.3), Vector3(-4.8, 0.70, -0.6), _mat_dark_wood)
+
+	# 2. Mid-East Baker's Rack (open underneath on 4 slender legs, connects to Island via Seesaw Bridge)
+	_add_raised_block("BakersRack", Vector3(2.2, 0.22, 2.2), Vector3(6.6, 2.33, 0.0), 2.33, shelf_mat, _mat_metal,
+		[Vector2(-0.88, -0.88), Vector2(0.88, -0.88), Vector2(-0.88, 0.88), Vector2(0.88, 0.88)], Vector2(0.20, 0.20))
+
+	# 3. Suspended Center Pot Rack above Center Island (y = 4.25m)
+	_add_static_box("PotRack", Vector3(3.2, 0.20, 2.0), Vector3(-1.5, 4.15, 0.0), _mat_metal)
+	for rx in [-2.8, -0.2]:
+		for rz in [-0.75, 0.75]:
+			_add_static_cyl("PotRackRod", 0.05, 0.05, 2.75, Vector3(rx, 5.62, rz), _mat_metal)
+
+	# 4. Upper Wall Shelves (high vantage points for Cat jumps & Rat climbing/bouncing)
+	_add_static_box("WestWindowSill", Vector3(1.6, 0.24, 3.2), Vector3(-13.1, 4.28, -9.8), shelf_mat)
+	_add_static_box("NorthUpperShelf", Vector3(3.6, 0.24, 1.9), Vector3(8.5, 3.98, -10.8), shelf_mat)
+	_add_static_box("NorthHighCabinetShelf", Vector3(3.2, 0.24, 1.8), Vector3(-6.0, 4.48, -10.9), shelf_mat)
+	_add_static_box("EastUpperShelf", Vector3(1.8, 0.24, 4.2), Vector3(13.0, 3.60, 4.5), shelf_mat)
+
+	# --- B. SLANTED RUNNABLE PLATFORMS (Walk/run up to tables & racks without jumping) ---
+	# 1. Ramp up to Dining Table (y = 0.0 -> 2.37)
+	_add_slanted_ramp("DiningTableRamp", Vector3(10.6, 0.0, 6.2), Vector3(5.8, 2.37, 6.2), 1.45, 0.16, ramp_mat)
+	# 2. Ramp up to West Countertop (y = 0.0 -> 2.76)
+	_add_slanted_ramp("WestCounterRamp", Vector3(-5.6, 0.0, 5.6), Vector3(-11.28, 2.76, 5.6), 1.45, 0.16, ramp_mat)
+	# 3. Ramp from North Countertop (x=6.5, y=2.76) to North Upper Shelf (x=8.5, y=4.10)
+	_add_slanted_ramp("NorthShelfRamp", Vector3(4.5, 2.76, -10.6), Vector3(6.8, 4.10, -10.6), 1.40, 0.14, ramp_mat)
+
+	# --- C. CLIMBABLE PLATFORMS (Rat-only: Curtain, Rope, Furniture Stands) ---
+	# 1. Hanging Kitchen Window Curtain in NW corner -> West Window Sill (4.40)
+	_add_climbable_curtain("WindowCurtain", Vector3(-13.65, 0.0, -9.8), 4.40, Vector3(1.0, 0.0, 0.0), curtain_mat, _mat_metal)
+	# 2. Hanging Rope on South side of Center Island -> Island (2.65) & Pot Rack (4.25)
+	_add_climbable_rope("IslandRope", Vector3(-1.5, 0.0, 1.62), 4.25, Vector3(0.0, 0.0, -1.0), rope_mat)
+	# 3. Furniture Stand (Ladder uprights on East end of South Pantry -> y = 4.62)
+	_add_climbable_stand("PantryStand", Vector3(-3.58, 0.0, 10.6), 4.62, Vector3(-1.0, 0.0, 0.0), _mat_wood)
+	# 4. Furniture Stand (NW Dining Table corner leg stand -> y = 2.37)
+	_add_climbable_stand("TableLegStand", Vector3(1.62, 0.0, 4.82), 2.37, Vector3(1.0, 0.0, 1.0), curtain_mat)
+	# 5. Furniture Stand (Fridge side rack -> Fridge top y = 5.12)
+	_add_climbable_stand("FridgeStand", Vector3(10.86, 0.0, -9.9), 5.12, Vector3(1.0, 0.0, 0.0), _mat_metal)
+
+	# --- D. CREATIVE PLATFORMS (Bounce Pads & Balanced Seesaw Bridge) ---
+	# 1. Giant Dish Sponge Bounce Pad (launches Floor -> North Countertop)
+	var sponge := BouncePad.new()
+	sponge.name = "SpongeBouncePad"
+	sponge.position = Vector3(2.4, 0.0, -7.8)
+	sponge.setup(Vector3(1.45, 0.34, 1.45), 11.4, 10.4, Color(0.95, 0.84, 0.22), "sponge")
+	sponge.bounced.connect(_on_bounce_triggered)
+	_platforms_root.add_child(sponge)
+
+	# 2. Pop-Up Toaster Bounce Pad on North Countertop (launches Countertop -> High Cabinet Shelf)
+	var toaster := BouncePad.new()
+	toaster.name = "ToasterBouncePad"
+	toaster.position = Vector3(-6.0, 2.76, -10.3)
+	toaster.setup(Vector3(1.15, 0.42, 0.90), 9.6, 8.8, Color(0.75, 0.78, 0.84), "toaster")
+	toaster.bounced.connect(_on_bounce_triggered)
+	_platforms_root.add_child(toaster)
+
+	# 3. Balanced Serving Tray Seesaw Bridge (connects Center Island x=0.85 to Baker's Rack x=5.5 at y=2.60)
+	var seesaw := SeesawBridge.new()
+	seesaw.name = "SeesawTrayBridge"
+	seesaw.position = Vector3(3.18, 2.60, 0.0)
+	seesaw.setup(4.55, 1.35, Color(0.70, 0.74, 0.80))
+	seesaw.cat_clattered.connect(_on_seesaw_clattered)
+	_platforms_root.add_child(seesaw)
+
+
+func _add_slanted_ramp(node_name: String, start_pos: Vector3, end_pos: Vector3, width: float, thickness: float, mat: Material) -> void:
+	var diff := end_pos - start_pos
+	var slope_len := diff.length()
+	if slope_len < 0.1:
+		return
+
+	var fwd := diff.normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var up_n := right.cross(fwd).normalized()
+
+	var sb := StaticBody3D.new()
+	sb.name = node_name
+	sb.position = (start_pos + end_pos) * 0.5 - up_n * (thickness * 0.5)
+	sb.basis = Basis(right, up_n, -fwd)
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+
+	var size := Vector3(width, thickness, slope_len)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	sb.add_child(mi)
+
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	col.shape = bs
+	sb.add_child(col)
+
+	_nav_geo_root.add_child(sb)
+
+
+func _add_climbable_curtain(node_name: String, base_pos: Vector3, height: float, exit_dir: Vector3, cloth_mat: Material, rod_mat: Material) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = base_pos
+	_platforms_root.add_child(root)
+
+	# Curtain rod at top
+	var rod := MeshInstance3D.new()
+	var rc := CylinderMesh.new()
+	rc.top_radius = 0.06
+	rc.bottom_radius = 0.06
+	rc.height = 2.6
+	rod.mesh = rc
+	rod.rotation.x = PI * 0.5
+	rod.position = Vector3(0.0, height + 0.15, 0.0)
+	rod.material_override = rod_mat
+	root.add_child(rod)
+
+	# Pleated fabric panels
+	for i in 4:
+		var pleat := MeshInstance3D.new()
+		var pb := BoxMesh.new()
+		pb.size = Vector3(0.10, height, 0.48)
+		pleat.mesh = pb
+		pleat.position = Vector3(0.06 if (i % 2 == 0) else 0.0, height * 0.5, -0.82 + float(i) * 0.55)
+		pleat.material_override = cloth_mat
+		root.add_child(pleat)
+
+	var area := ClimbableSurface.new()
+	area.position = Vector3(0.28, height * 0.5, 0.0)
+	area.setup(Vector3(0.75, height + 0.35, 2.3), base_pos.y + height, exit_dir, "curtain")
+	root.add_child(area)
+
+
+func _add_climbable_rope(node_name: String, base_pos: Vector3, height: float, exit_dir: Vector3, rope_mat: Material) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = base_pos
+	_platforms_root.add_child(root)
+
+	var rope := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.06
+	cyl.bottom_radius = 0.06
+	cyl.height = height
+	rope.mesh = cyl
+	rope.position = Vector3(0.0, height * 0.5, 0.0)
+	rope.material_override = rope_mat
+	root.add_child(rope)
+
+	var knot_count := int(height / 0.65)
+	for k in knot_count:
+		var knot := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.10
+		sph.height = 0.18
+		knot.mesh = sph
+		knot.position = Vector3(0.0, 0.45 + float(k) * 0.65, 0.0)
+		knot.material_override = rope_mat
+		root.add_child(knot)
+
+	var area := ClimbableSurface.new()
+	area.position = Vector3(0.0, height * 0.5, 0.12)
+	area.setup(Vector3(0.85, height + 0.35, 0.85), base_pos.y + height, exit_dir, "rope")
+	root.add_child(area)
+
+
+func _add_climbable_stand(node_name: String, base_pos: Vector3, height: float, exit_dir: Vector3, mat: Material) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = base_pos
+	_platforms_root.add_child(root)
+
+	# Side rails & rungs (oriented facing -exit_dir)
+	var face_dir := -exit_dir.normalized()
+	var side_dir := face_dir.cross(Vector3.UP).normalized()
+
+	for s in [-0.24, 0.24]:
+		var rail := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 0.045
+		rm.bottom_radius = 0.045
+		rm.height = height
+		rail.mesh = rm
+		rail.position = side_dir * s + Vector3(0.0, height * 0.5, 0.0)
+		rail.material_override = mat
+		root.add_child(rail)
+
+	var rung_count := int(height / 0.45)
+	for r in rung_count:
+		var rung := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.54, 0.06, 0.06)
+		rung.mesh = bm
+		rung.position = Vector3(0.0, 0.35 + float(r) * 0.45, 0.0)
+		rung.rotation.y = atan2(-face_dir.x, -face_dir.z)
+		rung.material_override = mat
+		root.add_child(rung)
+
+	var area := ClimbableSurface.new()
+	area.position = face_dir * 0.18 + Vector3(0.0, height * 0.5, 0.0)
+	area.setup(Vector3(0.90, height + 0.35, 0.90), base_pos.y + height, exit_dir, "stand")
+	root.add_child(area)
+
+
+func _on_bounce_triggered(world_pos: Vector3, is_rat: bool) -> void:
+	platform_sound_ping.emit(world_pos, 5.5 if is_rat else 7.5, "bounce")
+
+
+func _on_seesaw_clattered(world_pos: Vector3, radius: float) -> void:
+	platform_sound_ping.emit(world_pos, radius, "seesaw")
+
+
 func _build_dining_chair(chair_name: String, base_pos: Vector3, back_z_sign: float) -> void:
 	_add_raised_block(chair_name, Vector3(1.0, 0.14, 1.0), Vector3(base_pos.x, 0.42, base_pos.z), 0.42, _mat_wood, _mat_dark_wood,
 		[Vector2(-0.42, -0.42), Vector2(0.42, -0.42), Vector2(-0.42, 0.42), Vector2(0.42, 0.42)], Vector2(0.12, 0.12))
@@ -317,6 +545,9 @@ func _define_waypoints() -> void:
 		Vector3(-6.5, 0.0, 5.2),
 		Vector3(-6.5, 0.0, -5.2),
 		Vector3(-9.5, 0.0, 0.0),
+		Vector3(3.8, 2.37, 6.2),
+		Vector3(-1.5, 2.65, 0.0),
+		Vector3(-1.5, 2.76, -10.5),
 	])
 
 	rat_cover_points.assign([
@@ -332,6 +563,10 @@ func _define_waypoints() -> void:
 		Vector3(6.2, 0.0, -5.0),
 		Vector3(2.6, 0.0, 4.6),
 		Vector3(5.0, 0.0, 7.8),
+		Vector3(-1.5, 4.25, 0.0),
+		Vector3(-6.0, 4.62, 10.6),
+		Vector3(8.5, 4.10, -10.8),
+		Vector3(12.1, 5.12, -9.9),
 	])
 
 
@@ -406,3 +641,33 @@ func _setup_navigation() -> void:
 	_rat_nav_region.navigation_mesh = rat_mesh
 	add_child(_rat_nav_region)
 	_rat_nav_region.bake_navigation_mesh(false)
+
+
+func _setup_nav_links() -> void:
+	# Cat high-jump NavigationLinks (bidirectional)
+	_add_nav_link(cat_nav_map, Vector3(1.5, 0.0, 0.0), Vector3(0.2, 2.65, 0.0), "jump", true)
+	_add_nav_link(cat_nav_map, Vector3(-1.5, 0.0, -7.8), Vector3(-1.5, 2.76, -10.2), "jump", true)
+	_add_nav_link(cat_nav_map, Vector3(0.4, 2.65, 0.0), Vector3(6.2, 2.55, 0.0), "jump", true)
+	_add_nav_link(cat_nav_map, Vector3(-1.5, 2.65, 0.0), Vector3(-1.5, 4.25, 0.0), "jump", true)
+	_add_nav_link(cat_nav_map, Vector3(10.2, 0.0, 9.6), Vector3(12.2, 2.35, 10.2), "jump", true)
+	_add_nav_link(cat_nav_map, Vector3(12.2, 2.35, 10.2), Vector3(12.8, 3.72, 5.5), "jump", true)
+
+	# Rat climbable & small-hop NavigationLinks
+	_add_nav_link(rat_nav_map, Vector3(-13.1, 0.0, -9.8), Vector3(-12.9, 4.40, -9.8), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(-1.5, 0.0, 1.85), Vector3(-1.5, 2.65, 0.9), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(-1.5, 2.65, 1.3), Vector3(-1.5, 4.25, 0.4), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(-3.3, 0.0, 10.6), Vector3(-4.5, 4.62, 10.6), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(1.3, 0.0, 4.5), Vector3(2.4, 2.37, 5.6), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(10.6, 0.0, -9.9), Vector3(12.1, 5.12, -9.9), "climb", true)
+	_add_nav_link(rat_nav_map, Vector3(-5.8, 0.0, -2.5), Vector3(-5.0, 0.70, -2.5), "jump", true)
+	_add_nav_link(rat_nav_map, Vector3(-5.0, 0.70, -2.5), Vector3(-4.8, 1.40, -0.6), "jump", true)
+
+
+func _add_nav_link(nav_map: RID, start_pt: Vector3, end_pt: Vector3, link_type: String, bidir: bool) -> void:
+	var link := NavigationLink3D.new()
+	link.set_navigation_map(nav_map)
+	link.start_position = start_pt
+	link.end_position = end_pt
+	link.bidirectional = bidir
+	link.set_meta(&"link_type", link_type)
+	add_child(link)

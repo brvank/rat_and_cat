@@ -6,7 +6,9 @@ signal sound_ping_emitted(world_pos: Vector3, radius: float, intensity: float, s
 const WALK_SPEED := 4.6
 const SQUEEZE_SPEED := 3.6
 const SPRINT_SPEED := 7.6
-const GRAVITY := 20.0
+const CLIMB_SPEED := 3.8
+const JUMP_VELOCITY := 5.5
+const GRAVITY := 18.0
 
 const MAX_STAMINA := 100.0
 const STAMINA_DRAIN := 28.0
@@ -21,6 +23,7 @@ var stamina: float = MAX_STAMINA
 var is_sprinting: bool = false
 var is_squeezed: bool = false
 var is_chewing: bool = false
+var is_climbing: bool = false
 
 var exit_vent: ExitVent = null
 var camera_rig: ThirdPersonCamera
@@ -31,6 +34,9 @@ var _stamina_regen_wait: float = 0.0
 var _sprint_ping_timer: float = 0.0
 var _sprint_locked: bool = false
 var _chew_wiggle_time: float = 0.0
+var _overlapping_climbables: Array[ClimbableSurface] = []
+var _climb_timer: float = 0.0
+var _climb_regrab_cooldown: float = 0.0
 
 var _col_shape: CollisionShape3D
 var _stand_shape: CapsuleShape3D
@@ -45,6 +51,8 @@ func _ready() -> void:
 	add_to_group(&"rat")
 	collision_layer = 2
 	collision_mask = 1 | 4 | 16
+	floor_max_angle = deg_to_rad(50.0)
+	floor_snap_length = 0.25
 
 	_stand_shape = CapsuleShape3D.new()
 	_stand_shape.radius = 0.19
@@ -84,6 +92,10 @@ func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent) -> v
 	is_squeezed = false
 	_squeeze_toggled = false
 	is_chewing = false
+	is_climbing = false
+	_overlapping_climbables.clear()
+	_climb_timer = 0.0
+	_climb_regrab_cooldown = 0.0
 	_sprint_locked = false
 	_stamina_regen_wait = 0.0
 	_sprint_ping_timer = 0.0
@@ -114,6 +126,25 @@ func get_noise_level() -> float:
 
 func is_sprint_locked() -> bool:
 	return _sprint_locked
+
+
+func can_climb() -> bool:
+	return not _overlapping_climbables.is_empty()
+
+
+func register_climbable(climbable: ClimbableSurface, entered: bool) -> void:
+	if entered:
+		if not _overlapping_climbables.has(climbable):
+			_overlapping_climbables.append(climbable)
+	else:
+		_overlapping_climbables.erase(climbable)
+		if _overlapping_climbables.is_empty():
+			is_climbing = false
+
+
+func force_exit_climb() -> void:
+	is_climbing = false
+	_climb_regrab_cooldown = 0.35
 
 
 func has_low_ceiling() -> bool:
@@ -147,15 +178,28 @@ func _physics_process(delta: float) -> void:
 
 	var wants_sprint := Input.is_action_pressed(&"sprint") or (touch_controls != null and touch_controls.visible and touch_controls.sprint_held)
 	var wants_chew := Input.is_action_pressed(&"interact") or (touch_controls != null and touch_controls.visible and touch_controls.chew_held)
+	var wants_jump := Input.is_action_just_pressed(&"jump") or (touch_controls != null and touch_controls.visible and touch_controls.consume_jump())
+	var climb_dir_y := clampf(-input_vec.y, -1.0, 1.0)
 
-	# Auto-stand when sprinting if ceiling is clear
-	if wants_sprint and _squeeze_toggled and not has_low_ceiling():
+	# Auto-stand when sprinting or jumping if ceiling is clear
+	if (wants_sprint or wants_jump) and _squeeze_toggled and not has_low_ceiling():
 		_squeeze_toggled = false
 
-	drive_input(move_dir, wants_sprint, _squeeze_toggled, wants_chew, delta)
+	drive_input(move_dir, wants_sprint, _squeeze_toggled, wants_chew, delta, wants_jump, climb_dir_y)
 
 
-func drive_input(move_dir: Vector3, wants_sprint: bool, wants_squeeze: bool, wants_chew: bool, delta: float) -> void:
+func drive_input(
+	move_dir: Vector3,
+	wants_sprint: bool,
+	wants_squeeze: bool,
+	wants_chew: bool,
+	delta: float,
+	wants_jump: bool = false,
+	climb_dir_y: float = 0.0
+) -> void:
+	if _climb_regrab_cooldown > 0.0:
+		_climb_regrab_cooldown = maxf(_climb_regrab_cooldown - delta, 0.0)
+
 	# 1. Handle Squeeze & ceiling clearance check
 	var next_squeeze := wants_squeeze
 	if not next_squeeze and is_squeezed and has_low_ceiling():
@@ -167,18 +211,29 @@ func drive_input(move_dir: Vector3, wants_sprint: bool, wants_squeeze: bool, wan
 	is_chewing = false
 	if wants_chew and exit_vent != null and not exit_vent.is_open and exit_vent.rat_in_chew_zone:
 		is_chewing = true
+		is_climbing = false
 		exit_vent.add_chew_progress(delta)
 		_chew_wiggle_time += delta * 24.0
 		move_dir = Vector3.ZERO
 
-	# 3. Handle Stamina & Sprint
+	# 3. Handle Climbable engagement / traversal
+	var active_climb: ClimbableSurface = _overlapping_climbables[0] if not _overlapping_climbables.is_empty() else null
+	if active_climb == null or is_chewing or is_squeezed:
+		is_climbing = false
+	elif not is_climbing and _climb_regrab_cooldown <= 0.0:
+		if wants_jump or climb_dir_y > 0.25 or (not is_on_floor() and move_dir.length() > 0.15):
+			is_climbing = true
+			_climb_timer = 0.0
+			wants_jump = false # Consumed by grabbing the climbable
+
+	# 4. Handle Stamina & Sprint
 	var is_moving := move_dir.length() > 0.05
 	if stamina <= 0.5:
 		_sprint_locked = true
 	elif stamina >= 15.0:
 		_sprint_locked = false
 
-	var can_sprint := wants_sprint and is_moving and not is_squeezed and not is_chewing and not _sprint_locked
+	var can_sprint := wants_sprint and is_moving and not is_squeezed and not is_chewing and not is_climbing and not _sprint_locked
 	is_sprinting = can_sprint
 
 	if is_sprinting:
@@ -195,21 +250,49 @@ func drive_input(move_dir: Vector3, wants_sprint: bool, wants_squeeze: bool, wan
 		else:
 			stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
 
-	# 4. Horizontal velocity
-	var target_speed := WALK_SPEED
-	if is_sprinting:
-		target_speed = SPRINT_SPEED
-	elif is_squeezed:
-		target_speed = SQUEEZE_SPEED
+	# 5. Velocity & Vertical Platforming
+	if is_climbing and active_climb != null:
+		_climb_timer += delta
+		floor_snap_length = 0.0
+		velocity.x = lerpf(velocity.x, move_dir.x * 2.2, clampf(delta * 12.0, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, move_dir.z * 2.2, clampf(delta * 12.0, 0.0, 1.0))
+		velocity.y = climb_dir_y * CLIMB_SPEED
 
-	var horiz := move_dir * target_speed
-	velocity.x = lerpf(velocity.x, horiz.x, clampf(delta * 16.0, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, horiz.z, clampf(delta * 16.0, 0.0, 1.0))
-
-	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
+		if wants_jump and _climb_timer > 0.20:
+			is_climbing = false
+			_climb_regrab_cooldown = 0.35
+			velocity.y = JUMP_VELOCITY * 0.90
+		elif global_position.y >= active_climb.top_y - 0.14 and climb_dir_y > 0.05:
+			var exit_dir := active_climb.ledge_exit_dir
+			if exit_dir.length() < 0.05:
+				exit_dir = Vector3(-sin(_facing_yaw), 0.0, -cos(_facing_yaw)).normalized()
+			is_climbing = false
+			_climb_regrab_cooldown = 0.35
+			global_position = Vector3(global_position.x, active_climb.top_y + 0.10, global_position.z) + exit_dir * 0.65
+			velocity = Vector3.ZERO
+		elif climb_dir_y < -0.15 and is_on_floor():
+			is_climbing = false
+			_climb_regrab_cooldown = 0.25
 	else:
-		velocity.y = 0.0
+		var target_speed := WALK_SPEED
+		if is_sprinting:
+			target_speed = SPRINT_SPEED
+		elif is_squeezed:
+			target_speed = SQUEEZE_SPEED
+
+		var horiz := move_dir * target_speed
+		velocity.x = lerpf(velocity.x, horiz.x, clampf(delta * 16.0, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, horiz.z, clampf(delta * 16.0, 0.0, 1.0))
+
+		if is_on_floor():
+			if velocity.y < 0.0:
+				velocity.y = 0.0
+			if wants_jump and not is_squeezed and not is_chewing and not has_low_ceiling():
+				velocity.y = JUMP_VELOCITY
+		else:
+			velocity.y -= GRAVITY * delta
+
+		floor_snap_length = 0.25 if velocity.y <= 0.05 else 0.0
 
 	move_and_slide()
 

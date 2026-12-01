@@ -37,6 +37,7 @@ func _ready() -> void:
 	_kitchen = KitchenBuilder.new()
 	_kitchen.name = "Kitchen"
 	_kitchen.clutter_sound_ping.connect(_on_clutter_ping)
+	_kitchen.platform_sound_ping.connect(_on_platform_sound_ping)
 	add_child(_kitchen)
 
 	_actors_root = Node3D.new()
@@ -107,7 +108,7 @@ func _process(delta: float) -> void:
 	if _player_role == "rat" and _rat != null:
 		_hud.update_rat_hud(_rat, _kitchen.exit_vent)
 		var can_chew := not _kitchen.exit_vent.is_open and _kitchen.exit_vent.rat_in_chew_zone
-		_touch_controls.update_rat_state(_rat.is_squeezed, can_chew, _rat.is_chewing)
+		_touch_controls.update_rat_state(_rat.is_squeezed, can_chew, _rat.is_chewing, _rat.can_climb(), _rat.is_climbing)
 	elif _player_role == "cat" and _cat != null:
 		_hud.update_cat_hud(_cat)
 		_touch_controls.update_cat_state(_cat.pounce_cooldown_left, _cat.is_in_recovery(), _cat.sense_cooldown_left)
@@ -283,6 +284,17 @@ func _on_clutter_ping(world_pos: Vector3, radius: float) -> void:
 	_on_sound_ping(world_pos, radius, 0.9, "clutter")
 	if _player_role == "cat":
 		_hud.show_toast("CLUTTER KNOCKED OVER!", Color(1.0, 0.65, 0.25), 1.8)
+
+
+func _on_platform_sound_ping(world_pos: Vector3, radius: float, kind: String) -> void:
+	if _state != GameState.PLAYING:
+		return
+	if kind == "bounce":
+		_sfx.play("bounce", -2.0, randf_range(0.95, 1.12))
+		_on_sound_ping(world_pos, radius, 0.85, "bounce")
+	else:
+		_sfx.play("clutter", -2.0, 0.85)
+		_on_sound_ping(world_pos, radius, 0.75, "seesaw")
 
 
 func _on_chew_noise(world_pos: Vector3, radius: float) -> void:
@@ -463,7 +475,11 @@ func _ensure_input_actions() -> void:
 	_add_joy_axis_action(&"look_up", JOY_AXIS_RIGHT_Y, -1.0)
 	_add_joy_axis_action(&"look_down", JOY_AXIS_RIGHT_Y, 1.0)
 
-	# Rat Abilities (Keyboard + Xbox LB / LT / B / RS / X / A)
+	# Jump (Both roles: Space / Xbox A)
+	_add_key_action(&"jump", [KEY_SPACE])
+	_add_joy_button_action(&"jump", [JOY_BUTTON_A])
+
+	# Rat Abilities (Keyboard + Xbox LB / LT / B / RS / X)
 	_add_key_action(&"sprint", [KEY_SHIFT])
 	_add_joy_button_action(&"sprint", [JOY_BUTTON_LEFT_SHOULDER])
 	_add_joy_axis_action(&"sprint", JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -472,11 +488,11 @@ func _ensure_input_actions() -> void:
 	_add_joy_button_action(&"squeeze", [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK])
 
 	_add_key_action(&"interact", [KEY_E])
-	_add_joy_button_action(&"interact", [JOY_BUTTON_X, JOY_BUTTON_A])
+	_add_joy_button_action(&"interact", [JOY_BUTTON_X])
 
-	# Cat Abilities (Keyboard + Xbox RB / RT / A / LB / LT / Y; Mouse handled in CatCharacter)
-	_add_key_action(&"pounce", [KEY_SPACE])
-	_add_joy_button_action(&"pounce", [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_A])
+	# Cat Abilities (Keyboard F + Xbox RB / RT / LB / LT / Y; Mouse handled in CatCharacter)
+	_add_key_action(&"pounce", [KEY_F])
+	_add_joy_button_action(&"pounce", [JOY_BUTTON_RIGHT_SHOULDER])
 	_add_joy_axis_action(&"pounce", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 
 	_add_key_action(&"sound_ping", [KEY_Q])
