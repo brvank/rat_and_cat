@@ -334,11 +334,21 @@ func _physics_process(delta: float) -> void:
 	var wants_jump := input_reader.is_just_pressed("jump") or (touch_ref != null and touch_ref.visible and touch_ref.consume_jump())
 	var climb_dir_y := clampf(-input_vec.y, -1.0, 1.0)
 
-	# Auto-stand when sprinting or jumping if ceiling is clear
-	if (wants_sprint or wants_jump) and _squeeze_toggled and not has_low_ceiling():
+	var ceiling_clear := not has_low_ceiling()
+	var will_chew := wants_chew and (is_near_trapped_partner() or get_active_chew_vent() != null)
+	var sprinting_now := wants_sprint and move_dir.length() > 0.05 and not _sprint_locked and stamina > 0.5 and not will_chew
+
+	# Auto-stand when jumping from squeeze (outside of sprint) if ceiling is clear
+	if wants_jump and not sprinting_now and _squeeze_toggled and ceiling_clear:
 		_squeeze_toggled = false
 
-	drive_input(move_dir, wants_sprint, _squeeze_toggled, wants_chew, delta, wants_jump, climb_dir_y)
+	# Temporarily stand up while sprinting, climbing, or airborne mid-sprint-jump, preserving _squeeze_toggled
+	var effective_squeeze := _squeeze_toggled
+	if effective_squeeze and ceiling_clear:
+		if is_climbing or sprinting_now or (not is_on_floor() and not is_squeezed):
+			effective_squeeze = false
+
+	drive_input(move_dir, wants_sprint, effective_squeeze, wants_chew, delta, wants_jump, climb_dir_y)
 
 
 func drive_input(
