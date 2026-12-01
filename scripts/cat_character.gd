@@ -50,7 +50,7 @@ var _fur_mat: StandardMaterial3D
 func _ready() -> void:
 	add_to_group(&"cat")
 	collision_layer = 4
-	collision_mask = 1 | 2 | 16
+	collision_mask = 1 | 2 # World and Rat (clutter scatters via sensor without stopping Cat)
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.25
 

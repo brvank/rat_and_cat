@@ -61,7 +61,7 @@ var _facing_yaw: float = 0.0
 func _ready() -> void:
 	add_to_group(&"rat")
 	collision_layer = 2
-	collision_mask = 1 | 4 | 16
+	collision_mask = 1 | 4 # World and Cat (clutter scatters via sensor without snagging Rat)
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.25
 

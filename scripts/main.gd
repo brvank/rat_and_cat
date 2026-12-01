@@ -254,6 +254,7 @@ func _start_match(role: String, coop: bool) -> void:
 
 		_cat_ai = CatAI.new()
 		_cat_ai.name = "CatAI"
+		_cat_ai.exit_pos = vent.global_position + Vector3(-0.7, 0.0, 0.0)
 		_cat.add_child(_cat_ai)
 		_cat_ai.setup(_cat, _rats, _map.cat_patrol_points, _map.cat_nav_map)
 	else:
