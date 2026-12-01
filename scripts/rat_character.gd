@@ -2,6 +2,7 @@ class_name RatCharacter
 extends CharacterBody3D
 
 signal sound_ping_emitted(world_pos: Vector3, radius: float, intensity: float, source_tag: String)
+signal partner_rescued(rescued_rat: RatCharacter)
 
 const WALK_SPEED := 4.6
 const SQUEEZE_SPEED := 3.6
@@ -15,8 +16,11 @@ const STAMINA_DRAIN := 28.0
 const STAMINA_REGEN := 18.0
 const STAMINA_REGEN_DELAY := 0.65
 const SPRINT_PING_INTERVAL := 0.60
+const RESCUE_DURATION := 1.4
 
 var is_player: bool = false
+var player_slot: int = 1
+var is_coop: bool = false
 var match_active: bool = false
 
 var stamina: float = MAX_STAMINA
@@ -24,10 +28,15 @@ var is_sprinting: bool = false
 var is_squeezed: bool = false
 var is_chewing: bool = false
 var is_climbing: bool = false
+var is_trapped: bool = false
+var is_rescuing: bool = false
+var rescue_progress: float = 0.0
 
 var exit_vent: ExitVent = null
+var partner_rat: RatCharacter = null
 var camera_rig: ThirdPersonCamera
 var touch_controls: TouchControls = null
+var input_reader: PlayerInput = PlayerInput.new()
 
 var _squeeze_toggled: bool = false
 var _stamina_regen_wait: float = 0.0
@@ -44,6 +53,8 @@ var _squeeze_shape: CapsuleShape3D
 var _ceiling_check_shape: SphereShape3D
 
 var _visual_root: Node3D
+var _fur_mat: StandardMaterial3D
+var _cage_node: Node3D
 var _facing_yaw: float = 0.0
 
 
@@ -78,12 +89,19 @@ func _ready() -> void:
 	camera_rig.spring_length = 2.5
 	camera_rig.min_pitch_deg = -45.0
 	camera_rig.max_pitch_deg = 25.0
+	camera_rig.input_reader = input_reader
 	add_child(camera_rig)
 	camera_rig.set_active(is_player)
 
 
-func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent) -> void:
+func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent, p_slot: int = 1, p_coop: bool = false) -> void:
 	is_player = player_controlled
+	player_slot = p_slot
+	is_coop = p_coop
+	input_reader.player_slot = p_slot
+	input_reader.is_coop = p_coop
+	input_reader.reset()
+
 	exit_vent = vent
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
@@ -93,6 +111,14 @@ func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent) -> v
 	_squeeze_toggled = false
 	is_chewing = false
 	is_climbing = false
+	is_trapped = false
+	is_rescuing = false
+	rescue_progress = 0.0
+	if _cage_node:
+		_cage_node.visible = false
+	if _fur_mat:
+		_fur_mat.albedo_color = Color(0.64, 0.45, 0.30) if p_slot == 2 else Color(0.46, 0.48, 0.53)
+
 	_overlapping_climbables.clear()
 	_climb_timer = 0.0
 	_climb_regrab_cooldown = 0.0
@@ -110,7 +136,7 @@ func configure(player_controlled: bool, spawn_pos: Vector3, vent: ExitVent) -> v
 		if _visual_root:
 			_visual_root.rotation.y = _facing_yaw
 	if camera_rig:
-		camera_rig.set_active(is_player)
+		camera_rig.set_active(is_player, not is_coop)
 		camera_rig.reset_orientation(_facing_yaw, -0.24)
 
 
@@ -130,6 +156,36 @@ func is_sprint_locked() -> bool:
 
 func can_climb() -> bool:
 	return not _overlapping_climbables.is_empty()
+
+
+func can_chew_vent() -> bool:
+	return exit_vent != null and not exit_vent.is_open and exit_vent.is_rat_in_chew_zone(self)
+
+
+func is_near_trapped_partner() -> bool:
+	return partner_rat != null and is_instance_valid(partner_rat) and partner_rat.is_trapped and global_position.distance_to(partner_rat.global_position) <= 1.85
+
+
+func set_trapped(trapped: bool) -> void:
+	is_trapped = trapped
+	rescue_progress = 0.0
+	if trapped:
+		is_sprinting = false
+		is_chewing = false
+		is_climbing = false
+		velocity = Vector3.ZERO
+	if _cage_node:
+		_cage_node.visible = trapped
+
+
+func add_rescue_progress(delta: float) -> void:
+	if not is_trapped:
+		return
+	rescue_progress = minf(rescue_progress + delta, RESCUE_DURATION)
+	if rescue_progress >= RESCUE_DURATION:
+		set_trapped(false)
+		sound_ping_emitted.emit(global_position, 5.5, 0.65, "rescue")
+		partner_rescued.emit(self)
 
 
 func register_climbable(climbable: ClimbableSurface, entered: bool) -> void:
@@ -162,13 +218,11 @@ func _physics_process(delta: float) -> void:
 	if not is_player:
 		return
 
-	if Input.is_action_just_pressed(&"squeeze") or (touch_controls != null and touch_controls.visible and touch_controls.consume_squeeze()):
+	var touch_ref := touch_controls if player_slot == 1 else null
+	if input_reader.is_just_pressed("squeeze") or (touch_ref != null and touch_ref.visible and touch_ref.consume_squeeze()):
 		_squeeze_toggled = not _squeeze_toggled
 
-	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward", 0.18)
-	if touch_controls != null and touch_controls.visible and touch_controls.move_vec.length() > 0.01:
-		input_vec = touch_controls.move_vec
-
+	var input_vec := input_reader.get_move_vector(touch_ref)
 	var basis := camera_rig.get_planar_basis()
 	var move_dir := (basis * Vector3(input_vec.x, 0.0, input_vec.y))
 	move_dir.y = 0.0
@@ -176,9 +230,9 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 0.001:
 		move_dir = move_dir.normalized() * mag
 
-	var wants_sprint := Input.is_action_pressed(&"sprint") or (touch_controls != null and touch_controls.visible and touch_controls.sprint_held)
-	var wants_chew := Input.is_action_pressed(&"interact") or (touch_controls != null and touch_controls.visible and touch_controls.chew_held)
-	var wants_jump := Input.is_action_just_pressed(&"jump") or (touch_controls != null and touch_controls.visible and touch_controls.consume_jump())
+	var wants_sprint := input_reader.is_pressed("sprint") or (touch_ref != null and touch_ref.visible and touch_ref.sprint_held)
+	var wants_chew := input_reader.is_pressed("interact") or (touch_ref != null and touch_ref.visible and touch_ref.chew_held)
+	var wants_jump := input_reader.is_just_pressed("jump") or (touch_ref != null and touch_ref.visible and touch_ref.consume_jump())
 	var climb_dir_y := clampf(-input_vec.y, -1.0, 1.0)
 
 	# Auto-stand when sprinting or jumping if ceiling is clear
@@ -197,6 +251,20 @@ func drive_input(
 	wants_jump: bool = false,
 	climb_dir_y: float = 0.0
 ) -> void:
+	if is_trapped:
+		is_sprinting = false
+		is_chewing = false
+		is_climbing = false
+		is_rescuing = false
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		return
+
 	if _climb_regrab_cooldown > 0.0:
 		_climb_regrab_cooldown = maxf(_climb_regrab_cooldown - delta, 0.0)
 
@@ -207,9 +275,16 @@ func drive_input(
 	if next_squeeze != is_squeezed:
 		_apply_squeeze_state(next_squeeze)
 
-	# 2. Handle Vent Chewing
+	# 2. Handle Partner Rescue & Vent Chewing
 	is_chewing = false
-	if wants_chew and exit_vent != null and not exit_vent.is_open and exit_vent.rat_in_chew_zone:
+	is_rescuing = false
+	if wants_chew and is_near_trapped_partner():
+		is_rescuing = true
+		is_climbing = false
+		partner_rat.add_rescue_progress(delta)
+		_chew_wiggle_time += delta * 24.0
+		move_dir = Vector3.ZERO
+	elif wants_chew and can_chew_vent():
 		is_chewing = true
 		is_climbing = false
 		exit_vent.add_chew_progress(delta)
@@ -343,9 +418,9 @@ func _build_visual_mesh() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	var fur_mat := StandardMaterial3D.new()
-	fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
-	fur_mat.roughness = 0.78
+	_fur_mat = StandardMaterial3D.new()
+	_fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
+	_fur_mat.roughness = 0.78
 
 	var pink_mat := StandardMaterial3D.new()
 	pink_mat.albedo_color = Color(0.90, 0.62, 0.66)
@@ -363,7 +438,7 @@ func _build_visual_mesh() -> void:
 	body.mesh = body_sph
 	body.scale = Vector3(1.0, 0.85, 1.45)
 	body.position = Vector3(0.0, 0.16, 0.04)
-	body.material_override = fur_mat
+	body.material_override = _fur_mat
 	_visual_root.add_child(body)
 
 	# Head
@@ -373,7 +448,7 @@ func _build_visual_mesh() -> void:
 	head_sph.height = 0.24
 	head.mesh = head_sph
 	head.position = Vector3(0.0, 0.19, -0.20)
-	head.material_override = fur_mat
+	head.material_override = _fur_mat
 	_visual_root.add_child(head)
 
 	# Cone Snout (points forward along -Z)
@@ -385,7 +460,7 @@ func _build_visual_mesh() -> void:
 	snout.mesh = snout_cone
 	snout.rotation.x = -PI * 0.5
 	snout.position = Vector3(0.0, 0.18, -0.32)
-	snout.material_override = fur_mat
+	snout.material_override = _fur_mat
 	_visual_root.add_child(snout)
 
 	# Pink Nose
@@ -430,3 +505,24 @@ func _build_visual_mesh() -> void:
 	tail.position = Vector3(0.0, 0.15, 0.42)
 	tail.material_override = pink_mat
 	_visual_root.add_child(tail)
+
+	# Translucent rescue cage shown when trapped in Co-op
+	_cage_node = Node3D.new()
+	_cage_node.name = "TrappedCage"
+	_cage_node.visible = false
+	add_child(_cage_node)
+
+	var cage_mat := StandardMaterial3D.new()
+	cage_mat.albedo_color = Color(1.0, 0.30, 0.22, 0.42)
+	cage_mat.emission_enabled = true
+	cage_mat.emission = Color(1.0, 0.28, 0.18)
+	cage_mat.emission_energy_multiplier = 1.4
+	cage_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var cage_shell := MeshInstance3D.new()
+	var cage_box := BoxMesh.new()
+	cage_box.size = Vector3(0.68, 0.62, 0.84)
+	cage_shell.mesh = cage_box
+	cage_shell.position.y = 0.31
+	cage_shell.material_override = cage_mat
+	_cage_node.add_child(cage_shell)

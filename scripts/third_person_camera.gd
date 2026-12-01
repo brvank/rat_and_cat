@@ -11,9 +11,11 @@ extends Node3D
 
 var yaw: float = 0.0
 var pitch: float = -0.28
+var input_reader: PlayerInput = null
 var _target_height: float = 0.55
 var _target_length: float = 3.0
 var _active: bool = false
+var _use_internal_cam: bool = true
 
 var _spring_arm: SpringArm3D
 var _camera: Camera3D
@@ -40,11 +42,18 @@ func _ready() -> void:
 	_apply_rotation()
 
 
-func set_active(active: bool) -> void:
+func set_active(active: bool, use_internal_cam: bool = true) -> void:
 	_active = active
+	_use_internal_cam = use_internal_cam
 	visible = active
 	if _camera:
-		_camera.current = active
+		_camera.current = active and use_internal_cam
+
+
+func get_camera_global_transform() -> Transform3D:
+	if _camera:
+		return _camera.global_transform
+	return global_transform
 
 
 func set_rig_profile(height: float, length: float) -> void:
@@ -79,6 +88,8 @@ func add_look_delta(delta_px: Vector2, custom_sensitivity: float = -1.0) -> void
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
+	if input_reader != null and not input_reader.uses_mouse_look():
+		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
@@ -91,13 +102,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not _active:
 		return
-	if InputMap.has_action(&"look_left"):
-		var look_vec := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down", 0.18)
-		if look_vec.length() > 0.01:
-			yaw -= look_vec.x * stick_look_speed * delta
-			pitch -= look_vec.y * (stick_look_speed * 0.78) * delta
-			pitch = clampf(pitch, deg_to_rad(min_pitch_deg), deg_to_rad(max_pitch_deg))
-			_apply_rotation()
+	var look_vec := Vector2.ZERO
+	if input_reader != null:
+		look_vec = input_reader.get_look_stick()
+	elif InputMap.has_action(&"look_left"):
+		look_vec = Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down", 0.18)
+
+	if look_vec.length() > 0.01:
+		yaw -= look_vec.x * stick_look_speed * delta
+		pitch -= look_vec.y * (stick_look_speed * 0.78) * delta
+		pitch = clampf(pitch, deg_to_rad(min_pitch_deg), deg_to_rad(max_pitch_deg))
+		_apply_rotation()
 
 	position.y = lerpf(position.y, _target_height, clampf(delta * 12.0, 0.0, 1.0))
 	if _spring_arm:

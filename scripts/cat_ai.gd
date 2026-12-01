@@ -5,6 +5,7 @@ enum State { PATROL, INVESTIGATE_PING, CHASE }
 
 var cat: CatCharacter
 var rat: RatCharacter
+var rats: Array[RatCharacter] = []
 var patrol_points: Array[Vector3] = []
 var exit_pos: Vector3 = Vector3(13.2, 0.0, 0.0)
 var exit_is_open: bool = false
@@ -24,11 +25,13 @@ var _nav_ready: bool = false
 var _jump_link_timer: float = 0.0
 var _jump_exit_pos: Vector3 = Vector3.ZERO
 var _needs_jump_trigger: bool = false
+var _post_catch_roam_timer: float = 0.0
 
 
-func setup(p_cat: CatCharacter, p_rat: RatCharacter, p_patrol_points: Array[Vector3], p_nav_map: RID) -> void:
+func setup(p_cat: CatCharacter, p_rats: Array, p_patrol_points: Array[Vector3], p_nav_map: RID) -> void:
 	cat = p_cat
-	rat = p_rat
+	rats.assign(p_rats)
+	rat = rats[0] if not rats.is_empty() else null
 	patrol_points.assign(p_patrol_points)
 
 	_agent = NavigationAgent3D.new()
@@ -51,8 +54,14 @@ func setup(p_cat: CatCharacter, p_rat: RatCharacter, p_patrol_points: Array[Vect
 	_nav_ready = true
 
 
+func trigger_post_catch_roam() -> void:
+	_post_catch_roam_timer = 2.6
+	_state = State.PATROL
+	_pick_next_patrol()
+
+
 func on_sound_ping(world_pos: Vector3, _radius: float, _intensity: float) -> void:
-	if _state == State.CHASE:
+	if _state == State.CHASE or _post_catch_roam_timer > 0.0:
 		return
 	var snapped := _snap_to_cat_nav(world_pos)
 	_state = State.INVESTIGATE_PING
@@ -61,19 +70,26 @@ func on_sound_ping(world_pos: Vector3, _radius: float, _intensity: float) -> voi
 
 
 func _physics_process(delta: float) -> void:
-	if cat == null or rat == null or not cat.match_active or cat.is_player:
+	if cat == null or rats.is_empty() or not cat.match_active or cat.is_player:
 		return
 	if not _nav_ready:
 		return
 
 	_repath_timer -= delta
 	_sense_timer -= delta
+	if _post_catch_roam_timer > 0.0:
+		_post_catch_roam_timer = maxf(_post_catch_roam_timer - delta, 0.0)
 
-	var can_see_rat := _has_sight_of_rat()
+	var seen_rat := _find_visible_rat() if _post_catch_roam_timer <= 0.0 else null
+	var can_see_rat := seen_rat != null
 	if can_see_rat:
+		rat = seen_rat
 		_state = State.CHASE
 		_last_seen_pos = _snap_to_cat_nav(rat.global_position)
 		_lose_sight_timer = 3.5
+	elif rat != null and rat.is_trapped:
+		_state = State.PATROL
+		_pick_next_patrol()
 
 	cat.is_chasing_ai = (_state == State.CHASE)
 
@@ -206,8 +222,22 @@ func _is_near_target(thresh: float) -> bool:
 	return horiz <= thresh and absf(cat.global_position.y - _target_pos.y) <= 1.25
 
 
-func _has_sight_of_rat() -> bool:
-	var to_rat := rat.global_position - cat.global_position
+func _find_visible_rat() -> RatCharacter:
+	var best: RatCharacter = null
+	var best_dist := INF
+	for r in rats:
+		if r == null or not is_instance_valid(r) or r.is_trapped:
+			continue
+		if _has_sight_of_rat(r):
+			var d := cat.global_position.distance_to(r.global_position)
+			if d < best_dist:
+				best_dist = d
+				best = r
+	return best
+
+
+func _has_sight_of_rat(target_rat: RatCharacter) -> bool:
+	var to_rat := target_rat.global_position - cat.global_position
 	var flat_dist := Vector2(to_rat.x, to_rat.z).length()
 	if flat_dist > 15.5:
 		return false
@@ -221,7 +251,7 @@ func _has_sight_of_rat() -> bool:
 
 	var space := cat.get_world_3d().direct_space_state
 	var from_pt := cat.global_position + Vector3(0.0, 0.72, 0.0)
-	var to_pt := rat.global_position + Vector3(0.0, 0.22, 0.0)
+	var to_pt := target_rat.global_position + Vector3(0.0, 0.22, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1)
 	return space.intersect_ray(query).is_empty()
 

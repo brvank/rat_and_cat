@@ -11,6 +11,7 @@ const CHEW_PING_INTERVAL := 0.75
 var is_open: bool = false
 var chew_progress: float = 0.0
 var rat_in_chew_zone: bool = false
+var _rats_in_chew_zone: Array[Node] = []
 
 var _chew_ping_timer: float = 0.0
 var _cover_node: Node3D
@@ -31,6 +32,7 @@ func reset_vent() -> void:
 	chew_progress = 0.0
 	_chew_ping_timer = 0.0
 	rat_in_chew_zone = false
+	_rats_in_chew_zone.clear()
 	if _cover_node:
 		_cover_node.visible = true
 	_update_visual_state()
@@ -63,12 +65,16 @@ func unlock(by_chewing: bool) -> void:
 	_update_visual_state()
 	vent_unlocked.emit(by_chewing)
 
-	# If rat is already standing in the escape trigger when it opens, trigger escape immediately.
+	# If a free rat is already standing in the escape trigger when it opens, trigger escape immediately.
 	if _escape_area:
 		for body in _escape_area.get_overlapping_bodies():
-			if body.is_in_group(&"rat"):
+			if body.is_in_group(&"rat") and not bool(body.get("is_trapped")):
 				rat_escaped.emit()
 				break
+
+
+func is_rat_in_chew_zone(rat_node: Node) -> bool:
+	return _rats_in_chew_zone.has(rat_node)
 
 
 func _build_visuals() -> void:
@@ -184,14 +190,17 @@ func _update_visual_state() -> void:
 
 func _on_chew_body_entered(body: Node) -> void:
 	if body.is_in_group(&"rat"):
-		rat_in_chew_zone = true
+		if not _rats_in_chew_zone.has(body):
+			_rats_in_chew_zone.append(body)
+		rat_in_chew_zone = not _rats_in_chew_zone.is_empty()
 
 
 func _on_chew_body_exited(body: Node) -> void:
 	if body.is_in_group(&"rat"):
-		rat_in_chew_zone = false
+		_rats_in_chew_zone.erase(body)
+		rat_in_chew_zone = not _rats_in_chew_zone.is_empty()
 
 
 func _on_escape_body_entered(body: Node) -> void:
-	if is_open and body.is_in_group(&"rat"):
+	if is_open and body.is_in_group(&"rat") and not bool(body.get("is_trapped")):
 		rat_escaped.emit()

@@ -2,6 +2,7 @@ class_name CatCharacter
 extends CharacterBody3D
 
 signal rat_caught
+signal rat_caught_target(rat: RatCharacter)
 signal pounce_started
 signal pounce_missed
 signal active_sense_requested(cat_pos: Vector3)
@@ -23,6 +24,8 @@ const POUNCE_COOLDOWN := 2.6
 const SENSE_COOLDOWN := 4.0
 
 var is_player: bool = false
+var player_slot: int = 1
+var is_coop: bool = false
 var match_active: bool = false
 var is_chasing_ai: bool = false
 
@@ -31,15 +34,17 @@ var pounce_cooldown_left: float = 0.0
 var sense_cooldown_left: float = 0.0
 var camera_rig: ThirdPersonCamera
 var touch_controls: TouchControls = null
+var input_reader: PlayerInput = PlayerInput.new()
 
 var _state_timer: float = 0.0
 var _pounce_dir: Vector3 = Vector3.FORWARD
 var _facing_yaw: float = 0.0
 var _queued_pounce: bool = false
 var _queued_sense: bool = false
-var _rat_ref: RatCharacter = null
+var _rat_refs: Array[RatCharacter] = []
 var _visual_root: Node3D
 var _body_node: Node3D
+var _fur_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -65,13 +70,20 @@ func _ready() -> void:
 	camera_rig.spring_length = 4.2
 	camera_rig.min_pitch_deg = -50.0
 	camera_rig.max_pitch_deg = 25.0
+	camera_rig.input_reader = input_reader
 	add_child(camera_rig)
 	camera_rig.set_active(is_player)
 
 
-func configure(player_controlled: bool, spawn_pos: Vector3, rat: RatCharacter) -> void:
+func configure(player_controlled: bool, spawn_pos: Vector3, rats: Array, p_slot: int = 1, p_coop: bool = false) -> void:
 	is_player = player_controlled
-	_rat_ref = rat
+	player_slot = p_slot
+	is_coop = p_coop
+	input_reader.player_slot = p_slot
+	input_reader.is_coop = p_coop
+	input_reader.reset()
+
+	_rat_refs.assign(rats)
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
 	pounce_state = PounceState.READY
@@ -79,12 +91,14 @@ func configure(player_controlled: bool, spawn_pos: Vector3, rat: RatCharacter) -
 	sense_cooldown_left = 0.0
 	_state_timer = 0.0
 	is_chasing_ai = false
+	if _fur_mat:
+		_fur_mat.albedo_color = Color(0.32, 0.36, 0.46) if p_slot == 2 else Color(0.86, 0.45, 0.16)
 
 	_facing_yaw = PI * 0.5
 	if _visual_root:
 		_visual_root.rotation.y = _facing_yaw
 	if camera_rig:
-		camera_rig.set_active(is_player)
+		camera_rig.set_active(is_player, not is_coop)
 		camera_rig.reset_orientation(_facing_yaw, -0.26)
 
 
@@ -103,6 +117,8 @@ func get_facing_direction() -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_player or not match_active:
 		return
+	if not input_reader.uses_mouse_look():
+		return
 	if event is InputEventMouseButton:
 		if event.device == InputEvent.DEVICE_ID_EMULATION or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
@@ -120,10 +136,8 @@ func _physics_process(delta: float) -> void:
 	if not is_player:
 		return
 
-	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward", 0.18)
-	if touch_controls != null and touch_controls.visible and touch_controls.move_vec.length() > 0.01:
-		input_vec = touch_controls.move_vec
-
+	var touch_ref := touch_controls if player_slot == 1 else null
+	var input_vec := input_reader.get_move_vector(touch_ref)
 	var basis := camera_rig.get_planar_basis()
 	var move_dir := basis * Vector3(input_vec.x, 0.0, input_vec.y)
 	move_dir.y = 0.0
@@ -131,9 +145,9 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 0.001:
 		move_dir = move_dir.normalized() * mag
 
-	var wants_pounce := _queued_pounce or Input.is_action_just_pressed(&"pounce") or (touch_controls != null and touch_controls.visible and touch_controls.consume_pounce())
-	var wants_sense := _queued_sense or Input.is_action_just_pressed(&"sound_ping") or (touch_controls != null and touch_controls.visible and touch_controls.consume_ping())
-	var wants_jump := Input.is_action_just_pressed(&"jump") or (touch_controls != null and touch_controls.visible and touch_controls.consume_jump())
+	var wants_pounce := _queued_pounce or input_reader.is_just_pressed("pounce") or (touch_ref != null and touch_ref.visible and touch_ref.consume_pounce())
+	var wants_sense := _queued_sense or input_reader.is_just_pressed("sound_ping") or (touch_ref != null and touch_ref.visible and touch_ref.consume_ping())
+	var wants_jump := input_reader.is_just_pressed("jump") or (touch_ref != null and touch_ref.visible and touch_ref.consume_jump())
 	_queued_pounce = false
 	_queued_sense = false
 	var pounce_aim := camera_rig.get_look_direction()
@@ -240,23 +254,23 @@ func drive_input(
 
 
 func _check_rat_catch() -> void:
-	if _rat_ref == null or not is_instance_valid(_rat_ref):
-		return
-	var rat_pos := _rat_ref.global_position
-	var flat_dist := Vector2(global_position.x - rat_pos.x, global_position.z - rat_pos.z).length()
 	var catch_radius := 1.18 if pounce_state == PounceState.LUNGING else 0.84
-	if flat_dist > catch_radius:
-		return
-	if absf(global_position.y - rat_pos.y) > 1.2:
-		return
-
-	# Ensure no solid wall/leg separates Cat and Rat
 	var space := get_world_3d().direct_space_state
 	var from_pt := global_position + Vector3(0.0, 0.30, 0.0)
-	var to_pt := rat_pos + Vector3(0.0, 0.20, 0.0)
-	var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1)
-	if space.intersect_ray(query).is_empty():
-		rat_caught.emit()
+
+	for r in _rat_refs:
+		if r == null or not is_instance_valid(r) or r.is_trapped:
+			continue
+		var rat_pos := r.global_position
+		var flat_dist := Vector2(global_position.x - rat_pos.x, global_position.z - rat_pos.z).length()
+		if flat_dist > catch_radius or absf(global_position.y - rat_pos.y) > 1.2:
+			continue
+		var to_pt := rat_pos + Vector3(0.0, 0.20, 0.0)
+		var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1)
+		if space.intersect_ray(query).is_empty():
+			rat_caught_target.emit(r)
+			rat_caught.emit()
+			return
 
 
 func _build_visual_mesh() -> void:
@@ -268,9 +282,9 @@ func _build_visual_mesh() -> void:
 	_body_node.name = "BodyPose"
 	_visual_root.add_child(_body_node)
 
-	var fur_mat := StandardMaterial3D.new()
-	fur_mat.albedo_color = Color(0.86, 0.45, 0.16)
-	fur_mat.roughness = 0.65
+	_fur_mat = StandardMaterial3D.new()
+	_fur_mat.albedo_color = Color(0.86, 0.45, 0.16)
+	_fur_mat.roughness = 0.65
 
 	var belly_mat := StandardMaterial3D.new()
 	belly_mat.albedo_color = Color(0.95, 0.82, 0.65)
@@ -295,7 +309,7 @@ func _build_visual_mesh() -> void:
 	torso_box.size = Vector3(0.58, 0.46, 0.94)
 	torso.mesh = torso_box
 	torso.position = Vector3(0.0, 0.52, 0.08)
-	torso.material_override = fur_mat
+	torso.material_override = _fur_mat
 	_body_node.add_child(torso)
 
 	# Chest patch
@@ -323,7 +337,7 @@ func _build_visual_mesh() -> void:
 		leg_cyl.height = 0.40
 		leg.mesh = leg_cyl
 		leg.position = off
-		leg.material_override = fur_mat
+		leg.material_override = _fur_mat
 		_body_node.add_child(leg)
 
 	# Collar
@@ -345,7 +359,7 @@ func _build_visual_mesh() -> void:
 	head_sph.height = 0.52
 	head.mesh = head_sph
 	head.position = Vector3(0.0, 0.80, -0.48)
-	head.material_override = fur_mat
+	head.material_override = _fur_mat
 	_body_node.add_child(head)
 
 	# Nose
@@ -368,7 +382,7 @@ func _build_visual_mesh() -> void:
 		ear.mesh = ear_cone
 		ear.position = Vector3(side * 0.16, 1.08, -0.46)
 		ear.rotation.z = -side * 0.16
-		ear.material_override = fur_mat
+		ear.material_override = _fur_mat
 		_body_node.add_child(ear)
 
 		var eye := MeshInstance3D.new()
@@ -389,5 +403,5 @@ func _build_visual_mesh() -> void:
 	tail.mesh = tail_cyl
 	tail.rotation.x = deg_to_rad(-38.0)
 	tail.position = Vector3(0.0, 0.84, 0.72)
-	tail.material_override = fur_mat
+	tail.material_override = _fur_mat
 	_body_node.add_child(tail)

@@ -2,6 +2,8 @@ class_name GameHUD
 extends CanvasLayer
 
 signal role_selected(role: String)
+signal map_selected(map_id: String)
+signal mode_toggled
 signal resume_requested
 signal rematch_requested
 signal swap_role_requested
@@ -13,28 +15,50 @@ var _hud_root: Control
 var _pause_root: Control
 var _end_root: Control
 
-# HUD widgets
+# Top HUD widgets
 var _timer_label: Label
 var _exit_label: Label
 var _role_label: Label
 var _objective_label: Label
 var _toast_label: Label
 var _toast_timer: float = 0.0
+var _ping_dir_label: Label
+var _ping_dir_timer: float = 0.0
 
+# P1 Abilities & Bars (Bottom-Left or Top-Left on touch)
 var _ab_panel: PanelContainer
 var _primary_bar_label: Label
 var _primary_bar: ProgressBar
 var _secondary_bar_label: Label
 var _secondary_bar: ProgressBar
 var _status_label: Label
+
+# P2 Abilities & Bars (Bottom-Right, shown only in Co-op split-screen)
+var _p2_panel: PanelContainer
+var _p2_primary_label: Label
+var _p2_primary_bar: ProgressBar
+var _p2_secondary_label: Label
+var _p2_secondary_bar: ProgressBar
+var _p2_status_label: Label
+
+# Chew / Rescue prompt
 var _chew_panel: PanelContainer
 var _chew_label: Label
 var _chew_bar: ProgressBar
-var _ping_dir_label: Label
-var _ping_dir_timer: float = 0.0
 
-# Focus & Touch mode widgets
+# Menu widgets
 var _rat_btn: Button
+var _cat_btn: Button
+var _rat_title_lbl: Label
+var _rat_body_lbl: Label
+var _cat_title_lbl: Label
+var _cat_body_lbl: Label
+var _mode_btn: Button
+var _controls_hint_lbl: Label
+var _map_buttons: Dictionary = {}
+var _selected_map_id: String = "kitchen"
+
+# Pause & Touch widgets
 var _resume_btn: Button
 var _rematch_btn: Button
 var _touch_menu_btn: Button
@@ -75,7 +99,43 @@ func show_menu() -> void:
 		_rat_btn.grab_focus()
 
 
-func show_playing(role: String, touch_active: bool = false) -> void:
+func set_selected_map(map_id: String) -> void:
+	_selected_map_id = map_id
+	for id_key in _map_buttons.keys():
+		var btn: Button = _map_buttons[id_key]
+		var active: bool = (id_key == map_id)
+		btn.modulate = Color(1.0, 0.92, 0.45) if active else Color(0.80, 0.84, 0.90)
+		var sb := btn.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb:
+			sb.border_color = Color(1.0, 0.88, 0.35) if active else Color(0.32, 0.38, 0.48)
+			sb.bg_color = Color(0.20, 0.28, 0.40, 0.95) if active else Color(0.10, 0.13, 0.18, 0.88)
+
+
+func set_coop_mode(is_coop: bool) -> void:
+	if _mode_btn:
+		_mode_btn.text = "Mode: 2P LOCAL (Rat vs Cat)" if is_coop else "Mode: SOLO (1P vs AI)"
+	if _rat_title_lbl and _rat_body_lbl:
+		if is_coop:
+			_rat_title_lbl.text = "P1: RAT vs P2: CAT"
+			_rat_body_lbl.text = "2-Player Split-Screen (Rat vs Cat).\n• Left Screen: P1 Rat (Escape!)\n• Right Screen: P2 Cat (Hunt!)\n• Swap roles anytime after round"
+		else:
+			_rat_title_lbl.text = "PLAY AS RAT"
+			_rat_body_lbl.text = "Small, nimble prey.\n• Sprint: Shift / LB • Jump/Climb: Space / A\n• Squeeze: C / B • Chew Vent: E / X\n• Can climb ropes, curtains & stands!"
+	if _cat_title_lbl and _cat_body_lbl:
+		if is_coop:
+			_cat_title_lbl.text = "P1: CAT vs P2: RAT"
+			_cat_body_lbl.text = "2-Player Split-Screen (Cat vs Rat).\n• Left Screen: P1 Cat (Hunt!)\n• Right Screen: P2 Rat (Escape!)\n• Swap roles anytime after round"
+		else:
+			_cat_title_lbl.text = "PLAY AS CAT"
+			_cat_body_lbl.text = "Fast, high-leaping hunter.\n• High Jump: Space / A (reaches shelves!)\n• Pounce: LMB / F / RB / RT\n• Sound Ping: Q / RMB / LB / Y"
+	if _controls_hint_lbl:
+		if is_coop:
+			_controls_hint_lbl.text = "P1: WASD+Mouse  •  P2: Xbox Controller OR IJKL + U/O Look + H/N/M/Slash/P/["
+		else:
+			_controls_hint_lbl.text = "PC: WASD+Mouse  •  Xbox: Sticks+Triggers  •  Android: Touch"
+
+
+func show_playing(role: String, touch_active: bool = false, is_coop: bool = false) -> void:
 	_menu_root.visible = false
 	_hud_root.visible = true
 	_pause_root.visible = false
@@ -83,8 +143,27 @@ func show_playing(role: String, touch_active: bool = false) -> void:
 	_toast_label.visible = false
 	_ping_dir_label.visible = false
 	set_touch_hud_layout(touch_active)
+	if _p2_panel:
+		_p2_panel.visible = is_coop
 
-	if role == "rat":
+	if is_coop:
+		if role == "rat":
+			_role_label.text = "2P: P1 RAT vs P2 CAT"
+			_role_label.modulate = Color(0.45, 0.85, 1.0)
+			_objective_label.text = "P1 (Left) escapes via Vent  •  P2 (Right) hunts P1!"
+			_primary_bar_label.text = "P1 Rat Stamina [Shift]"
+			_secondary_bar_label.text = "P1 Rat Noise"
+			_p2_primary_label.text = "P2 Cat Pounce [RB / RT / P]"
+			_p2_secondary_label.text = "P2 Cat Ping [LB / Y / []"
+		else:
+			_role_label.text = "2P: P1 CAT vs P2 RAT"
+			_role_label.modulate = Color(1.0, 0.68, 0.30)
+			_objective_label.text = "P1 (Left) hunts P2  •  P2 (Right) escapes via Vent!"
+			_primary_bar_label.text = "P1 Cat Pounce [LMB / F]"
+			_secondary_bar_label.text = "P1 Cat Ping [Q / RMB]"
+			_p2_primary_label.text = "P2 Rat Stamina [LB / H]"
+			_p2_secondary_label.text = "P2 Rat Noise"
+	elif role == "rat":
 		_role_label.text = "ROLE: RAT"
 		_role_label.modulate = Color(0.45, 0.85, 1.0)
 		_objective_label.text = "Survive to 01:00 or Chew Vent [E / X], then escape!"
@@ -96,6 +175,7 @@ func show_playing(role: String, touch_active: bool = false) -> void:
 		_objective_label.text = "Jump [Space/A], Ping [Q/Y], Pounce [LMB/F/RB]!"
 		_primary_bar_label.text = "Pounce [LMB / F / RB / RT]"
 		_secondary_bar_label.text = "Sound Ping Sense [Q / RMB / Y]"
+
 	if _chew_panel:
 		_chew_panel.visible = false
 
@@ -104,7 +184,6 @@ func set_touch_hud_layout(touch_active: bool) -> void:
 	if _ab_panel == null:
 		return
 	if touch_active:
-		# Move below Top-Left role badge so Bottom-Left stays clear for virtual joystick
 		_ab_panel.anchor_top = 0.0
 		_ab_panel.anchor_bottom = 0.0
 		_ab_panel.offset_left = 16
@@ -185,58 +264,92 @@ func update_timer(time_left: float, exit_open: bool, chew_ratio: float) -> void:
 
 
 func update_rat_hud(rat: RatCharacter, vent: ExitVent) -> void:
-	_primary_bar.max_value = RatCharacter.MAX_STAMINA
-	_primary_bar.value = rat.stamina
-	_primary_bar.modulate = Color(0.95, 0.35, 0.35) if rat.is_sprint_locked() else Color(0.32, 0.86, 0.98)
-
-	var noise := rat.get_noise_level()
-	_secondary_bar.max_value = 1.0
-	_secondary_bar.value = noise
-	if noise > 0.7:
-		_secondary_bar.modulate = Color(1.0, 0.35, 0.25)
-	elif noise > 0.25:
-		_secondary_bar.modulate = Color(1.0, 0.80, 0.28)
-	else:
-		_secondary_bar.modulate = Color(0.40, 0.90, 0.55)
-
-	var squeeze_text := "SQUEEZED (Silent / Fits Gaps)" if rat.is_squeezed else "Jump [Space/A] • Squeeze [C/B]"
-	if rat.is_climbing:
-		squeeze_text = "CLIMBING! (W Up / S Down / Space Hop)"
-	elif rat.can_climb():
-		squeeze_text = "Near Climbable — Move or [Space/A] to Climb!"
-	elif rat.is_sprinting:
-		squeeze_text = "SPRINTING! (Making Noise)"
-	_status_label.text = squeeze_text
-
-	var show_chew := vent != null and not vent.is_open and vent.rat_in_chew_zone
+	_apply_rat_bars(rat, _primary_bar, _secondary_bar, _status_label)
+	var show_chew := vent != null and not vent.is_open and rat.can_chew_vent()
 	_chew_panel.visible = show_chew
 	if show_chew:
 		var pct := int(roundf(vent.get_chew_ratio() * 100.0))
-		_chew_label.text = "CHEWING VENT... %d%%" % pct if rat.is_chewing else "Hold [E] to Chew Vent (%d%%) — Makes Noise!" % pct
+		_chew_label.text = "CHEWING VENT... %d%%" % pct if rat.is_chewing else "Hold [E / X] to Chew Vent (%d%%) — Makes Noise!" % pct
+		_chew_bar.max_value = 1.0
+		_chew_bar.value = vent.get_chew_ratio()
+
+
+func update_2p_hud(p1_role: String, rat: RatCharacter, cat: CatCharacter, vent: ExitVent) -> void:
+	if p1_role == "rat":
+		if rat != null:
+			_apply_rat_bars(rat, _primary_bar, _secondary_bar, _status_label)
+		if cat != null:
+			_apply_cat_bars(cat, _p2_primary_bar, _p2_secondary_bar, _p2_status_label)
+	else:
+		if cat != null:
+			_apply_cat_bars(cat, _primary_bar, _secondary_bar, _status_label)
+		if rat != null:
+			_apply_rat_bars(rat, _p2_primary_bar, _p2_secondary_bar, _p2_status_label)
+
+	var show_chew := vent != null and not vent.is_open and rat != null and rat.can_chew_vent()
+	_chew_panel.visible = show_chew
+	if show_chew:
+		var pct := int(roundf(vent.get_chew_ratio() * 100.0))
+		_chew_label.text = "CHEWING VENT... %d%%" % pct if rat.is_chewing else "Hold [E / X / M] to Chew Vent (%d%%)" % pct
 		_chew_bar.max_value = 1.0
 		_chew_bar.value = vent.get_chew_ratio()
 
 
 func update_cat_hud(cat: CatCharacter) -> void:
 	_chew_panel.visible = false
-	_primary_bar.max_value = CatCharacter.POUNCE_COOLDOWN
-	_primary_bar.value = CatCharacter.POUNCE_COOLDOWN - cat.pounce_cooldown_left
-	if cat.is_in_recovery():
-		_primary_bar.modulate = Color(0.95, 0.32, 0.28)
-		_status_label.text = "POUNCE MISSED — RECOVERING..."
-	elif cat.is_pouncing():
-		_primary_bar.modulate = Color(1.0, 0.85, 0.25)
-		_status_label.text = "POUNCING!"
-	elif cat.pounce_cooldown_left <= 0.0:
-		_primary_bar.modulate = Color(0.35, 0.96, 0.50)
-		_status_label.text = "Pounce READY [LMB / F / RB] • Jump [Space/A]"
-	else:
-		_primary_bar.modulate = Color(0.95, 0.65, 0.25)
-		_status_label.text = "Pounce Cooldown: %.1fs" % cat.pounce_cooldown_left
+	_apply_cat_bars(cat, _primary_bar, _secondary_bar, _status_label)
 
-	_secondary_bar.max_value = CatCharacter.SENSE_COOLDOWN
-	_secondary_bar.value = CatCharacter.SENSE_COOLDOWN - cat.sense_cooldown_left
-	_secondary_bar.modulate = Color(0.45, 0.82, 1.0) if cat.sense_cooldown_left <= 0.0 else Color(0.55, 0.62, 0.72)
+
+func _apply_rat_bars(rat: RatCharacter, stam_bar: ProgressBar, noise_bar: ProgressBar, status_lbl: Label) -> void:
+	stam_bar.max_value = RatCharacter.MAX_STAMINA
+	stam_bar.value = rat.stamina
+	stam_bar.modulate = Color(0.95, 0.35, 0.35) if rat.is_sprint_locked() else Color(0.32, 0.86, 0.98)
+
+	var noise := rat.get_noise_level()
+	noise_bar.max_value = 1.0
+	noise_bar.value = noise
+	if noise > 0.7:
+		noise_bar.modulate = Color(1.0, 0.35, 0.25)
+	elif noise > 0.25:
+		noise_bar.modulate = Color(1.0, 0.80, 0.28)
+	else:
+		noise_bar.modulate = Color(0.40, 0.90, 0.55)
+
+	if rat.is_trapped:
+		status_lbl.text = "TRAPPED IN CAGE! Wait for partner rescue!"
+		status_lbl.modulate = Color(1.0, 0.42, 0.35)
+		return
+
+	status_lbl.modulate = Color.WHITE
+	var txt := "SQUEEZED (Silent)" if rat.is_squeezed else "Jump [Space/A] • Squeeze [C/B]"
+	if rat.is_climbing:
+		txt = "CLIMBING! (Up/Down/Hop)"
+	elif rat.can_climb():
+		txt = "Near Climbable — Climb!"
+	elif rat.is_sprinting:
+		txt = "SPRINTING! (Loud)"
+	status_lbl.text = txt
+
+
+func _apply_cat_bars(cat: CatCharacter, pounce_bar: ProgressBar, ping_bar: ProgressBar, status_lbl: Label) -> void:
+	pounce_bar.max_value = CatCharacter.POUNCE_COOLDOWN
+	pounce_bar.value = CatCharacter.POUNCE_COOLDOWN - cat.pounce_cooldown_left
+	if cat.is_in_recovery():
+		pounce_bar.modulate = Color(0.95, 0.32, 0.28)
+		status_lbl.text = "POUNCE MISSED — RECOVERING..."
+	elif cat.is_pouncing():
+		pounce_bar.modulate = Color(1.0, 0.85, 0.25)
+		status_lbl.text = "POUNCING!"
+	elif cat.pounce_cooldown_left <= 0.0:
+		pounce_bar.modulate = Color(0.35, 0.96, 0.50)
+		status_lbl.text = "Pounce READY • Jump [Space/A]"
+	else:
+		pounce_bar.modulate = Color(0.95, 0.65, 0.25)
+		status_lbl.text = "Pounce Cooldown: %.1fs" % cat.pounce_cooldown_left
+
+	ping_bar.max_value = CatCharacter.SENSE_COOLDOWN
+	ping_bar.value = CatCharacter.SENSE_COOLDOWN - cat.sense_cooldown_left
+	ping_bar.modulate = Color(0.45, 0.82, 1.0) if cat.sense_cooldown_left <= 0.0 else Color(0.55, 0.62, 0.72)
 
 
 func _build_hud() -> void:
@@ -291,16 +404,16 @@ func _build_hud() -> void:
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	role_vb.add_child(_objective_label)
 
-	# Toast Notification (Upper Center)
+	# Toast Notification
 	_toast_label = Label.new()
 	_toast_label.anchor_left = 0.5
 	_toast_label.anchor_right = 0.5
-	_toast_label.offset_left = -260
-	_toast_label.offset_right = 260
+	_toast_label.offset_left = -310
+	_toast_label.offset_right = 310
 	_toast_label.offset_top = 98
-	_toast_label.offset_bottom = 134
+	_toast_label.offset_bottom = 136
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 22)
+	_toast_label.add_theme_font_size_override("font_size", 21)
 	_toast_label.visible = false
 	_hud_root.add_child(_toast_label)
 
@@ -318,7 +431,7 @@ func _build_hud() -> void:
 	_ping_dir_label.visible = false
 	_hud_root.add_child(_ping_dir_label)
 
-	# Bottom-Left Abilities & Bars
+	# P1 Abilities & Bars (Bottom-Left)
 	_ab_panel = _make_panel(Vector2(340, 128))
 	_ab_panel.anchor_top = 1.0
 	_ab_panel.anchor_bottom = 1.0
@@ -354,7 +467,46 @@ func _build_hud() -> void:
 	_status_label.add_theme_font_size_override("font_size", 13)
 	ab_vb.add_child(_status_label)
 
-	# Bottom-Center Chew Prompt Box
+	# P2 Abilities & Bars (Bottom-Right, Co-op only)
+	_p2_panel = _make_panel(Vector2(340, 128))
+	_p2_panel.anchor_left = 1.0
+	_p2_panel.anchor_right = 1.0
+	_p2_panel.anchor_top = 1.0
+	_p2_panel.anchor_bottom = 1.0
+	_p2_panel.offset_left = -356
+	_p2_panel.offset_right = -16
+	_p2_panel.offset_top = -144
+	_p2_panel.offset_bottom = -16
+	_p2_panel.visible = false
+	_hud_root.add_child(_p2_panel)
+
+	var p2_vb := VBoxContainer.new()
+	p2_vb.add_theme_constant_override("separation", 5)
+	_p2_panel.add_child(p2_vb)
+
+	_p2_primary_label = Label.new()
+	_p2_primary_label.add_theme_font_size_override("font_size", 13)
+	p2_vb.add_child(_p2_primary_label)
+
+	_p2_primary_bar = ProgressBar.new()
+	_p2_primary_bar.show_percentage = false
+	_p2_primary_bar.custom_minimum_size = Vector2(0, 16)
+	p2_vb.add_child(_p2_primary_bar)
+
+	_p2_secondary_label = Label.new()
+	_p2_secondary_label.add_theme_font_size_override("font_size", 13)
+	p2_vb.add_child(_p2_secondary_label)
+
+	_p2_secondary_bar = ProgressBar.new()
+	_p2_secondary_bar.show_percentage = false
+	_p2_secondary_bar.custom_minimum_size = Vector2(0, 14)
+	p2_vb.add_child(_p2_secondary_bar)
+
+	_p2_status_label = Label.new()
+	_p2_status_label.add_theme_font_size_override("font_size", 13)
+	p2_vb.add_child(_p2_status_label)
+
+	# Bottom-Center Chew / Rescue Prompt Box
 	_chew_panel = _make_panel(Vector2(420, 62))
 	_chew_panel.anchor_left = 0.5
 	_chew_panel.anchor_right = 0.5
@@ -389,74 +541,107 @@ func _build_menu() -> void:
 
 	var dimmer := ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.05, 0.06, 0.09, 0.55)
+	dimmer.color = Color(0.05, 0.06, 0.09, 0.50)
 	_menu_root.add_child(dimmer)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_root.add_child(center)
 
-	var card := _make_panel(Vector2(690, 480))
-	card.custom_minimum_size = Vector2(690, 480)
+	var card := _make_panel(Vector2(840, 540))
+	card.custom_minimum_size = Vector2(840, 540)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
 	var title := Label.new()
 	title.text = "RAT & CAT"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 42)
+	title.add_theme_font_size_override("font_size", 38)
 	vb.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = "Asymmetric 3D Stealth & Chase  •  Map 1: The Kitchen (2:30)"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.modulate = Color(0.82, 0.86, 0.94)
-	subtitle.add_theme_font_size_override("font_size", 16)
-	vb.add_child(subtitle)
+	# Mode Toggle + Map Selector Row
+	var top_opts := HBoxContainer.new()
+	top_opts.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_opts.add_theme_constant_override("separation", 14)
+	vb.add_child(top_opts)
 
+	_mode_btn = Button.new()
+	_mode_btn.text = "Mode: SOLO (1P vs AI)"
+	_mode_btn.custom_minimum_size = Vector2(280, 36)
+	_mode_btn.pressed.connect(func() -> void: mode_toggled.emit())
+	top_opts.add_child(_mode_btn)
+
+	_touch_menu_btn = Button.new()
+	_touch_menu_btn.text = "Touch Controls: Auto"
+	_touch_menu_btn.custom_minimum_size = Vector2(200, 36)
+	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
+	top_opts.add_child(_touch_menu_btn)
+
+	# 5-Map Selector Bar
+	var map_label := Label.new()
+	map_label.text = "Select Map:"
+	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_label.add_theme_font_size_override("font_size", 14)
+	map_label.modulate = Color(0.84, 0.88, 0.95)
+	vb.add_child(map_label)
+
+	var map_row := HBoxContainer.new()
+	map_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	map_row.add_theme_constant_override("separation", 8)
+	vb.add_child(map_row)
+
+	var map_short := {
+		"kitchen": "Kitchen\n(Indoor)",
+		"study": "The Study\n(Indoor)",
+		"garage": "Garage\n(Indoor)",
+		"garden": "Garden\n(Outdoor)",
+		"rooftop": "Rooftop\n(Outdoor)",
+	}
+	for id_str in MapBuilder.MAP_IDS:
+		var mb := Button.new()
+		mb.text = map_short[id_str]
+		mb.custom_minimum_size = Vector2(146, 48)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.10, 0.13, 0.18, 0.88)
+		sb.border_color = Color(0.32, 0.38, 0.48)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		mb.add_theme_stylebox_override("normal", sb)
+		mb.pressed.connect((func(chosen_id: String) -> void: map_selected.emit(chosen_id)).bind(id_str))
+		map_row.add_child(mb)
+		_map_buttons[id_str] = mb
+
+	# Role Cards
 	var cards_hb := HBoxContainer.new()
 	cards_hb.add_theme_constant_override("separation", 18)
 	cards_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cards_hb)
 
-	# Rat Role Card
-	_rat_btn = _make_role_card(
-		"PLAY AS RAT",
-		"Small, nimble prey.\n• Sprint: Shift / LB • Jump/Climb: Space / A\n• Squeeze: C / B • Chew Vent: E / X\n• Can climb ropes, curtains & stands!",
-		Color(0.24, 0.58, 0.78)
-	)
+	var rat_res := _make_role_card("PLAY AS RAT", "", Color(0.24, 0.58, 0.78))
+	_rat_btn = rat_res[0]
+	_rat_title_lbl = rat_res[1]
+	_rat_body_lbl = rat_res[2]
 	_rat_btn.pressed.connect(func() -> void: role_selected.emit("rat"))
 	cards_hb.add_child(_rat_btn)
 
-	# Cat Role Card
-	var cat_btn := _make_role_card(
-		"PLAY AS CAT",
-		"Fast, high-leaping hunter.\n• High Jump: Space / A (reaches shelves!)\n• Pounce: LMB / F / RB / RT\n• Sound Ping: Q / RMB / LB / Y",
-		Color(0.82, 0.44, 0.18)
-	)
-	cat_btn.pressed.connect(func() -> void: role_selected.emit("cat"))
-	cards_hb.add_child(cat_btn)
+	var cat_res := _make_role_card("PLAY AS CAT", "", Color(0.82, 0.44, 0.18))
+	_cat_btn = cat_res[0]
+	_cat_title_lbl = cat_res[1]
+	_cat_body_lbl = cat_res[2]
+	_cat_btn.pressed.connect(func() -> void: role_selected.emit("cat"))
+	cards_hb.add_child(_cat_btn)
 
-	var footer_hb := HBoxContainer.new()
-	footer_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	footer_hb.add_theme_constant_override("separation", 16)
-	vb.add_child(footer_hb)
+	_controls_hint_lbl = Label.new()
+	_controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_controls_hint_lbl.modulate = Color(0.75, 0.78, 0.85)
+	_controls_hint_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(_controls_hint_lbl)
 
-	var controls := Label.new()
-	controls.text = "PC: WASD+Mouse  •  Xbox: Sticks+Triggers  •  Android: Touch"
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls.modulate = Color(0.75, 0.78, 0.85)
-	controls.add_theme_font_size_override("font_size", 13)
-	footer_hb.add_child(controls)
-
-	_touch_menu_btn = Button.new()
-	_touch_menu_btn.text = "Touch Controls: Auto"
-	_touch_menu_btn.custom_minimum_size = Vector2(200, 32)
-	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
-	footer_hb.add_child(_touch_menu_btn)
+	set_selected_map(_selected_map_id)
+	set_coop_mode(false)
 
 
 func _build_pause_menu() -> void:
@@ -529,8 +714,8 @@ func _build_end_screen() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end_root.add_child(center)
 
-	var card := _make_panel(Vector2(480, 320))
-	card.custom_minimum_size = Vector2(480, 320)
+	var card := _make_panel(Vector2(520, 330))
+	card.custom_minimum_size = Vector2(520, 330)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -591,11 +776,11 @@ func _make_panel(min_size: Vector2) -> PanelContainer:
 	return panel
 
 
-func _make_role_card(title_text: String, body_text: String, accent: Color) -> Button:
+func _make_role_card(title_text: String, body_text: String, accent: Color) -> Array:
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(260, 210)
+	btn.custom_minimum_size = Vector2(320, 210)
 
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.28, 0.92)
@@ -637,4 +822,4 @@ func _make_role_card(title_text: String, body_text: String, accent: Color) -> Bu
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(b)
 
-	return btn
+	return [btn, t, b]

@@ -5,6 +5,7 @@ enum State { SNEAK_COVER, HIDE, GO_EXIT, CHEW_EXIT, FLEE }
 
 var rat: RatCharacter
 var cat: CatCharacter
+var cats: Array[CatCharacter] = []
 var exit_vent: ExitVent
 var cover_points: Array[Vector3] = []
 
@@ -23,13 +24,14 @@ var _link_type: String = ""
 
 func setup(
 	p_rat: RatCharacter,
-	p_cat: CatCharacter,
+	p_cats: Array,
 	p_exit: ExitVent,
 	p_cover_points: Array[Vector3],
 	p_rat_nav_map: RID
 ) -> void:
 	rat = p_rat
-	cat = p_cat
+	cats.assign(p_cats)
+	cat = cats[0] if not cats.is_empty() else null
 	exit_vent = p_exit
 	cover_points.assign(p_cover_points)
 
@@ -52,6 +54,7 @@ func setup(
 
 
 func _physics_process(delta: float) -> void:
+	_update_nearest_cat()
 	if rat == null or cat == null or exit_vent == null or not rat.match_active or rat.is_player:
 		return
 	if not _nav_ready:
@@ -264,6 +267,17 @@ func _pick_flee_cover() -> void:
 func _is_near_target(thresh: float) -> bool:
 	var horiz := Vector2(rat.global_position.x - _target_pos.x, rat.global_position.z - _target_pos.z).length()
 	return horiz <= thresh and absf(rat.global_position.y - _target_pos.y) <= 1.05
+
+
+func _update_nearest_cat() -> void:
+	var best_d := INF
+	for c in cats:
+		if c == null or not is_instance_valid(c):
+			continue
+		var d := rat.global_position.distance_to(c.global_position)
+		if d < best_d:
+			best_d = d
+			cat = c
 
 
 func _has_los_to_cat() -> bool:
