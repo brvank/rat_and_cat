@@ -6,6 +6,9 @@ signal rat_caught_target(rat: RatCharacter)
 signal pounce_started
 signal pounce_missed
 signal active_sense_requested(cat_pos: Vector3)
+signal stepped(world_pos: Vector3, is_running: bool)
+signal jumped(world_pos: Vector3)
+signal landed(world_pos: Vector3)
 
 enum PounceState { READY, WINDUP, LUNGING, RECOVERY }
 
@@ -30,18 +33,26 @@ var match_active: bool = false
 var is_chasing_ai: bool = false
 var is_camp_exhausted: bool = false
 
+@export_group("Character Model & Animation")
+@export var custom_model_scene: PackedScene
+@export var custom_model_path: String = ""
+@export var animation_overrides: Dictionary = {}
+
 var pounce_state: PounceState = PounceState.READY
 var pounce_cooldown_left: float = 0.0
 var sense_cooldown_left: float = 0.0
 var camera_rig: ThirdPersonCamera
 var touch_controls: TouchControls = null
 var input_reader: PlayerInput = PlayerInput.new()
+var animator: CharacterAnimator
 
 var _state_timer: float = 0.0
 var _pounce_dir: Vector3 = Vector3.FORWARD
 var _facing_yaw: float = 0.0
 var _queued_pounce: bool = false
 var _queued_sense: bool = false
+var _step_timer: float = 0.0
+var _was_on_floor: bool = true
 var _rat_refs: Array[RatCharacter] = []
 var _visual_root: Node3D
 var _body_node: Node3D
@@ -64,6 +75,13 @@ func _ready() -> void:
 	add_child(col)
 
 	_build_visual_mesh()
+
+	animator = CharacterAnimator.new()
+	animator.name = "CharacterAnimator"
+	animator.walk_reference_speed = PATROL_SPEED
+	animator.run_reference_speed = CHASE_SPEED
+	add_child(animator)
+	animator.configure(_visual_root, _body_node, false, animation_overrides)
 
 	camera_rig = ThirdPersonCamera.new()
 	camera_rig.name = "CameraRig"
@@ -93,6 +111,8 @@ func configure(player_controlled: bool, spawn_pos: Vector3, rats: Array, p_slot:
 	_state_timer = 0.0
 	is_chasing_ai = false
 	is_camp_exhausted = false
+	_step_timer = 0.0
+	_was_on_floor = true
 	if _fur_mat:
 		_fur_mat.albedo_color = Color(0.32, 0.36, 0.46) if p_slot == 2 else Color(0.86, 0.45, 0.16)
 
@@ -220,39 +240,67 @@ func drive_input(
 	velocity.x = lerpf(velocity.x, horiz_vel.x * speed_mult, clampf(delta * accel, 0.0, 1.0))
 	velocity.z = lerpf(velocity.z, horiz_vel.z * speed_mult, clampf(delta * accel, 0.0, 1.0))
 
-	if is_on_floor():
+	var was_on_floor_pre := is_on_floor()
+	var did_jump := false
+	if was_on_floor_pre:
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 		if wants_jump and pounce_state == PounceState.READY:
 			velocity.y = JUMP_VELOCITY
+			did_jump = true
 	else:
 		velocity.y -= GRAVITY * delta
 
 	floor_snap_length = 0.25 if velocity.y <= 0.05 else 0.0
 	move_and_slide()
 
-	# Visual orientation & pounce posture
+	if did_jump:
+		jumped.emit(global_position)
+	elif not _was_on_floor and is_on_floor():
+		landed.emit(global_position)
+	_was_on_floor = is_on_floor()
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var is_running := (is_player or is_chasing_ai) and horiz_speed > 5.0
+	if is_on_floor() and pounce_state == PounceState.READY and horiz_speed > 0.65:
+		var step_interval := 0.22 if is_running else 0.34
+		_step_timer += delta
+		if _step_timer >= step_interval:
+			_step_timer = 0.0
+			stepped.emit(global_position, is_running)
+	else:
+		_step_timer = 0.14
+
+	# Visual orientation & character animation
 	if pounce_state == PounceState.READY or pounce_state == PounceState.RECOVERY:
 		if move_dir.length() > 0.05:
 			var target_yaw := atan2(-move_dir.x, -move_dir.z)
 			_facing_yaw = lerp_angle(_facing_yaw, target_yaw, clampf(delta * 11.0, 0.0, 1.0))
 
-	if _visual_root and _body_node:
+	if _visual_root:
 		_visual_root.rotation.y = _facing_yaw
-		var target_scale := Vector3.ONE
-		var target_rot_x := 0.0
-		match pounce_state:
-			PounceState.WINDUP:
-				target_scale = Vector3(1.12, 0.72, 0.90)
-				target_rot_x = 0.14
-			PounceState.LUNGING:
-				target_scale = Vector3(0.88, 0.92, 1.28)
-				target_rot_x = -0.18
-			PounceState.RECOVERY:
-				target_scale = Vector3(1.06, 0.82, 1.0)
-				target_rot_x = 0.20
-		_body_node.scale = _body_node.scale.lerp(target_scale, clampf(delta * 16.0, 0.0, 1.0))
-		_body_node.rotation.x = lerpf(_body_node.rotation.x, target_rot_x, clampf(delta * 16.0, 0.0, 1.0))
+	if animator:
+		var anim_state := "idle"
+		var lunge_phase := "lunge"
+		if pounce_state != PounceState.READY:
+			anim_state = "lunge"
+			match pounce_state:
+				PounceState.WINDUP:
+					lunge_phase = "windup"
+				PounceState.RECOVERY:
+					lunge_phase = "recovery"
+				_:
+					lunge_phase = "lunge"
+		elif not is_on_floor():
+			anim_state = "jumping"
+		elif is_running:
+			anim_state = "running"
+		elif horiz_speed > 0.4:
+			anim_state = "walking"
+		animator.update_animation(delta, anim_state, {
+			"horiz_speed": horiz_speed,
+			"lunge_phase": lunge_phase,
+		})
 
 	_check_rat_catch()
 
@@ -282,6 +330,13 @@ func _build_visual_mesh() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
+	var custom_rig := AssetLibrary.instantiate_character_model("cat", custom_model_scene, custom_model_path)
+	if custom_rig != null:
+		custom_rig.name = "CustomCatModel"
+		_visual_root.add_child(custom_rig)
+		_body_node = custom_rig
+		return
+
 	_body_node = Node3D.new()
 	_body_node.name = "BodyPose"
 	_visual_root.add_child(_body_node)
@@ -309,6 +364,7 @@ func _build_visual_mesh() -> void:
 
 	# Torso (cuboid)
 	var torso := MeshInstance3D.new()
+	torso.name = "Torso"
 	var torso_box := BoxMesh.new()
 	torso_box.size = Vector3(0.58, 0.46, 0.94)
 	torso.mesh = torso_box
@@ -333,14 +389,15 @@ func _build_visual_mesh() -> void:
 		Vector3(-0.20, 0.20, 0.40),
 		Vector3(0.20, 0.20, 0.40),
 	]
-	for off in leg_offsets:
+	for i in leg_offsets.size():
 		var leg := MeshInstance3D.new()
+		leg.name = "Leg%d" % i
 		var leg_cyl := CylinderMesh.new()
 		leg_cyl.top_radius = 0.085
 		leg_cyl.bottom_radius = 0.075
 		leg_cyl.height = 0.40
 		leg.mesh = leg_cyl
-		leg.position = off
+		leg.position = leg_offsets[i]
 		leg.material_override = _fur_mat
 		_body_node.add_child(leg)
 
@@ -356,15 +413,19 @@ func _build_visual_mesh() -> void:
 	collar.material_override = collar_mat
 	_body_node.add_child(collar)
 
-	# Head
+	# Head group (Head + Nose + Ears + Eyes)
+	var head_grp := Node3D.new()
+	head_grp.name = "Head"
+	head_grp.position = Vector3(0.0, 0.80, -0.48)
+	_body_node.add_child(head_grp)
+
 	var head := MeshInstance3D.new()
 	var head_sph := SphereMesh.new()
 	head_sph.radius = 0.27
 	head_sph.height = 0.52
 	head.mesh = head_sph
-	head.position = Vector3(0.0, 0.80, -0.48)
 	head.material_override = _fur_mat
-	_body_node.add_child(head)
+	head_grp.add_child(head)
 
 	# Nose
 	var nose := MeshInstance3D.new()
@@ -372,9 +433,9 @@ func _build_visual_mesh() -> void:
 	nose_sph.radius = 0.045
 	nose_sph.height = 0.09
 	nose.mesh = nose_sph
-	nose.position = Vector3(0.0, 0.77, -0.74)
+	nose.position = Vector3(0.0, -0.03, -0.26)
 	nose.material_override = nose_mat
-	_body_node.add_child(nose)
+	head_grp.add_child(nose)
 
 	# Pointed Cone Ears & Glowing Eyes
 	for side in [-1.0, 1.0]:
@@ -384,22 +445,23 @@ func _build_visual_mesh() -> void:
 		ear_cone.bottom_radius = 0.11
 		ear_cone.height = 0.24
 		ear.mesh = ear_cone
-		ear.position = Vector3(side * 0.16, 1.08, -0.46)
+		ear.position = Vector3(side * 0.16, 0.28, 0.02)
 		ear.rotation.z = -side * 0.16
 		ear.material_override = _fur_mat
-		_body_node.add_child(ear)
+		head_grp.add_child(ear)
 
 		var eye := MeshInstance3D.new()
 		var eye_sph := SphereMesh.new()
 		eye_sph.radius = 0.045
 		eye_sph.height = 0.09
 		eye.mesh = eye_sph
-		eye.position = Vector3(side * 0.11, 0.84, -0.70)
+		eye.position = Vector3(side * 0.11, 0.04, -0.22)
 		eye.material_override = eye_mat
-		_body_node.add_child(eye)
+		head_grp.add_child(eye)
 
 	# Upright Tail
 	var tail := MeshInstance3D.new()
+	tail.name = "Tail"
 	var tail_cyl := CylinderMesh.new()
 	tail_cyl.top_radius = 0.045
 	tail_cyl.bottom_radius = 0.075

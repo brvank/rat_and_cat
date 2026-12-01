@@ -83,7 +83,12 @@ func setup(kind: PropKind, pos: Vector3, tint: Color) -> void:
 			sensor_r = 0.34
 
 	mesh_inst.material_override = mat
-	add_child(mesh_inst)
+	var kind_key := ("clutter_" + str(PropKind.keys()[kind])).to_lower()
+	var custom_prop := AssetLibrary.try_instantiate_prop(kind_key)
+	if custom_prop != null:
+		add_child(custom_prop)
+	else:
+		add_child(mesh_inst)
 	add_child(col)
 
 	_bump_sensor = Area3D.new()

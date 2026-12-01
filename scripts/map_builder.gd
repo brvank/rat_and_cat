@@ -764,6 +764,12 @@ func _add_invisible_barrier(size: Vector3, pos: Vector3) -> void:
 
 
 func _add_visual_box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> void:
+	var custom_prop := AssetLibrary.try_instantiate_prop(node_name)
+	if custom_prop != null:
+		custom_prop.name = node_name
+		custom_prop.position = pos
+		_decor_root.add_child(custom_prop)
+		return
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	var bm := BoxMesh.new()
@@ -799,12 +805,16 @@ func _add_static_box(node_name: String, size: Vector3, pos: Vector3, mat: Materi
 	sb.collision_layer = 1
 	sb.collision_mask = 0
 
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	sb.add_child(mi)
+	var custom_prop := AssetLibrary.try_instantiate_prop(node_name)
+	if custom_prop != null:
+		sb.add_child(custom_prop)
+	else:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		sb.add_child(mi)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -862,12 +872,16 @@ func _add_slanted_ramp(node_name: String, start_pos: Vector3, end_pos: Vector3, 
 	sb.collision_mask = 0
 
 	var size := Vector3(width, thickness, slope_len)
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	sb.add_child(mi)
+	var custom_prop := AssetLibrary.try_instantiate_prop(node_name)
+	if custom_prop != null:
+		sb.add_child(custom_prop)
+	else:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		sb.add_child(mi)
 
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()

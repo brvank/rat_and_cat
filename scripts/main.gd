@@ -37,6 +37,7 @@ var _cat_ai: CatAI
 var _rat_ai: RatAI
 var _camp_timer: float = 0.0
 var _camp_warned: bool = false
+var _last_countdown_sec: int = 11
 
 
 func _ready() -> void:
@@ -113,6 +114,11 @@ func _process(delta: float) -> void:
 		return
 
 	_time_left = maxf(_time_left - delta, 0.0)
+	if _time_left <= 10.5 and _time_left > 0.0:
+		var sec := int(ceilf(_time_left))
+		if sec != _last_countdown_sec and sec <= 10:
+			_last_countdown_sec = sec
+			_sfx.play("countdown", -2.0, 1.0 + float(10 - sec) * 0.03)
 
 	# Auto-unlock all exits in the final 60 seconds
 	if _time_left <= EXIT_AUTO_UNLOCK_TIME:
@@ -121,6 +127,7 @@ func _process(delta: float) -> void:
 				v.unlock(false)
 
 	_update_anti_camp(delta)
+	_update_dynamic_music()
 
 	# Sync split-screen cameras in 2P mode
 	if _is_coop:
@@ -236,6 +243,9 @@ func _enter_menu() -> void:
 	_clear_match_entities()
 	_menu_camera.current = true
 	_hud.show_menu()
+	if _sfx:
+		_sfx.set_music_ducked(false)
+		_sfx.set_music_state("menu")
 
 
 func _start_match(role: String, coop: bool) -> void:
@@ -245,6 +255,7 @@ func _start_match(role: String, coop: bool) -> void:
 	_time_left = ROUND_DURATION
 	_camp_timer = 0.0
 	_camp_warned = false
+	_last_countdown_sec = 11
 	_clear_match_entities()
 	_map.reset_round_props()
 
@@ -300,6 +311,9 @@ func _start_match(role: String, coop: bool) -> void:
 	var touch_active := _is_touch_active() and not coop
 	_hud.show_playing(role, touch_active, coop)
 	_sync_active_input_mode()
+	_sfx.set_music_ducked(false)
+	_sfx.play("ui_confirm", -2.0)
+	_sfx.set_music_state("stealth", true)
 	if coop:
 		var p1_rig := _rat.camera_rig if role == "rat" else _cat.camera_rig
 		var p2_rig := _cat.camera_rig if role == "rat" else _rat.camera_rig
@@ -324,6 +338,12 @@ func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vents: Array
 	r.touch_controls = _touch_controls if (is_pl and slot == 1 and not coop) else null
 	r.configure(is_pl, spawn_pos, vents, slot, coop)
 	r.sound_ping_emitted.connect(_on_sound_ping)
+	r.stepped.connect(_on_rat_stepped)
+	r.jumped.connect(_on_rat_jumped)
+	r.landed.connect(_on_rat_landed)
+	r.squeeze_changed.connect(_on_rat_squeeze_changed)
+	r.climb_stepped.connect(_on_rat_climb_stepped)
+	r.partner_rescued.connect(_on_partner_rescued)
 	return r
 
 
@@ -337,10 +357,16 @@ func _spawn_cat(node_name: String, is_pl: bool, spawn_pos: Vector3, rat_list: Ar
 	c.pounce_started.connect(_on_cat_pounce_started)
 	c.pounce_missed.connect(_on_cat_pounce_missed)
 	c.active_sense_requested.connect(_on_cat_active_sense)
+	c.stepped.connect(_on_cat_stepped)
+	c.jumped.connect(_on_cat_jumped)
+	c.landed.connect(_on_cat_landed)
 	return c
 
 
 func _set_paused(paused: bool) -> void:
+	if _sfx:
+		_sfx.play("pause", -3.0, 0.88 if paused else 1.18)
+		_sfx.set_music_ducked(paused)
 	if paused:
 		_state = GameState.PAUSED
 		get_tree().paused = true
@@ -371,6 +397,11 @@ func _end_match(rat_won: bool, reason: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var player_won := (rat_won and _player_role == "rat") or (not rat_won and _player_role == "cat")
+	_sfx.set_music_ducked(true)
+	if reason == "ESCAPED":
+		_sfx.play("escape", -2.0)
+	elif reason == "CAUGHT":
+		_sfx.play("catch", -2.0)
 	_sfx.play("win" if (_is_coop or player_won) else "lose")
 
 	var map_title: String = MapBuilder.MAP_NAMES.get(_selected_map_id, "The Kitchen")
@@ -459,7 +490,7 @@ func _on_sound_ping(world_pos: Vector3, radius: float, intensity: float, source_
 func _on_clutter_ping(world_pos: Vector3, radius: float) -> void:
 	if _state != GameState.PLAYING:
 		return
-	_sfx.play("clutter", -2.0, randf_range(0.92, 1.12))
+	_sfx.play_spatial("clutter", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.92, 1.12))
 	_on_sound_ping(world_pos, radius, 0.9, "clutter")
 	if _cat != null and _cat.is_player:
 		_hud.show_toast("CLUTTER KNOCKED OVER!", Color(1.0, 0.65, 0.25), 1.8)
@@ -469,17 +500,17 @@ func _on_platform_sound_ping(world_pos: Vector3, radius: float, kind: String) ->
 	if _state != GameState.PLAYING:
 		return
 	if kind == "bounce":
-		_sfx.play("bounce", -2.0, randf_range(0.95, 1.12))
+		_sfx.play_spatial("bounce", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.95, 1.12))
 		_on_sound_ping(world_pos, radius, 0.85, "bounce")
 	else:
-		_sfx.play("clutter", -2.0, 0.85)
+		_sfx.play_spatial("creak", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.88, 1.08))
 		_on_sound_ping(world_pos, radius, 0.75, "seesaw")
 
 
 func _on_chew_noise(world_pos: Vector3, radius: float) -> void:
 	if _state != GameState.PLAYING:
 		return
-	_sfx.play("chew", -3.0, randf_range(0.88, 1.15))
+	_sfx.play_spatial("chew", world_pos, _get_listener_positions(), 36.0, -3.0, randf_range(0.88, 1.15))
 	_spawn_ping_vfx(world_pos, radius, Color(1.0, 0.24, 0.20, 0.90), 1.75)
 	if _cat_ai != null:
 		_cat_ai.on_sound_ping(world_pos, radius, 1.0)
@@ -551,6 +582,7 @@ func _update_anti_camp(delta: float) -> void:
 			_cat.is_camp_exhausted = true
 			if not _camp_warned:
 				_camp_warned = true
+				_sfx.play("warning", -2.0)
 				_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
 			for v in _map.exit_vents:
 				if v != null and v != camped_vent and not v.is_open:
@@ -585,13 +617,86 @@ func _on_rat_caught_target(_caught_rat: RatCharacter) -> void:
 
 
 func _on_cat_pounce_started() -> void:
-	_sfx.play("pounce")
+	var pos := _cat.global_position if _cat != null else Vector3.ZERO
+	_sfx.play_spatial("pounce", pos, _get_listener_positions(), 24.0, -1.0, randf_range(0.95, 1.08))
 
 
 func _on_cat_pounce_missed() -> void:
-	_sfx.play("miss")
+	var pos := _cat.global_position if _cat != null else Vector3.ZERO
+	_sfx.play_spatial("miss", pos, _get_listener_positions(), 24.0, -1.0)
 	if _cat != null and _cat.is_player:
 		_hud.show_toast("POUNCE MISSED — RECOVERY LOCK!", Color(1.0, 0.45, 0.30), 1.0)
+
+
+func _on_rat_stepped(world_pos: Vector3, is_sprinting: bool) -> void:
+	_sfx.play_spatial("step_rat", world_pos, _get_listener_positions(), 15.0, -5.0 if is_sprinting else -9.0, randf_range(0.92, 1.18))
+
+
+func _on_rat_jumped(world_pos: Vector3) -> void:
+	_sfx.play_spatial("rat_jump", world_pos, _get_listener_positions(), 16.0, -3.0, randf_range(0.95, 1.12))
+
+
+func _on_rat_landed(world_pos: Vector3) -> void:
+	_sfx.play_spatial("land_soft", world_pos, _get_listener_positions(), 14.0, -6.0, randf_range(0.90, 1.10))
+
+
+func _on_rat_squeeze_changed(squeezed: bool) -> void:
+	if _rat != null and (_rat.is_player or _is_coop):
+		_sfx.play("squeeze", -5.0, 1.12 if squeezed else 0.90)
+
+
+func _on_rat_climb_stepped(world_pos: Vector3) -> void:
+	_sfx.play_spatial("climb", world_pos, _get_listener_positions(), 14.0, -5.0, randf_range(0.88, 1.15))
+
+
+func _on_partner_rescued(_rescued_rat: RatCharacter) -> void:
+	_sfx.play("rescue", -1.0)
+
+
+func _on_cat_stepped(world_pos: Vector3, is_running: bool) -> void:
+	_sfx.play_spatial("step_cat", world_pos, _get_listener_positions(), 18.0, -3.0 if is_running else -7.0, randf_range(0.90, 1.12))
+
+
+func _on_cat_jumped(world_pos: Vector3) -> void:
+	_sfx.play_spatial("cat_jump", world_pos, _get_listener_positions(), 18.0, -2.0, randf_range(0.94, 1.08))
+
+
+func _on_cat_landed(world_pos: Vector3) -> void:
+	_sfx.play_spatial("land_heavy", world_pos, _get_listener_positions(), 18.0, -3.0, randf_range(0.88, 1.08))
+
+
+func _get_listener_positions() -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	if _is_coop:
+		if _rat != null and is_instance_valid(_rat):
+			pts.append(_rat.global_position)
+		if _cat != null and is_instance_valid(_cat):
+			pts.append(_cat.global_position)
+	elif _player_role == "rat" and _rat != null and is_instance_valid(_rat):
+		pts.append(_rat.global_position)
+	elif _cat != null and is_instance_valid(_cat):
+		pts.append(_cat.global_position)
+	return pts
+
+
+func _update_dynamic_music() -> void:
+	if _sfx == null:
+		return
+	var in_chase := false
+	if _cat != null and _rat != null and is_instance_valid(_cat) and is_instance_valid(_rat):
+		if _cat.is_chasing_ai or _cat.is_pouncing():
+			in_chase = true
+		elif _is_coop or _cat.is_player:
+			var dist := Vector2(_cat.global_position.x - _rat.global_position.x, _cat.global_position.z - _rat.global_position.z).length()
+			if dist < 7.5:
+				in_chase = true
+
+	var target_state := "stealth"
+	if in_chase:
+		target_state = "chase"
+	elif _time_left <= EXIT_AUTO_UNLOCK_TIME:
+		target_state = "hurry"
+	_sfx.set_music_state(target_state)
 
 
 func _on_role_selected(role: String) -> void:
@@ -599,6 +704,7 @@ func _on_role_selected(role: String) -> void:
 
 
 func _on_map_selected(map_id: String) -> void:
+	_sfx.play("ui_click")
 	if map_id == _selected_map_id:
 		return
 	_load_map(map_id)
@@ -606,6 +712,7 @@ func _on_map_selected(map_id: String) -> void:
 
 
 func _on_mode_toggled() -> void:
+	_sfx.play("ui_click")
 	_is_coop = not _is_coop
 	_hud.set_coop_mode(_is_coop)
 
@@ -624,10 +731,12 @@ func _on_swap_role_requested() -> void:
 
 
 func _on_menu_requested() -> void:
+	_sfx.play("ui_click")
 	_enter_menu()
 
 
 func _on_touch_mode_cycled() -> void:
+	_sfx.play("ui_click")
 	match _touch_mode:
 		"auto":
 			_touch_mode = "on"

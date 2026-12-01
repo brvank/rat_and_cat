@@ -3,6 +3,11 @@ extends CharacterBody3D
 
 signal sound_ping_emitted(world_pos: Vector3, radius: float, intensity: float, source_tag: String)
 signal partner_rescued(rescued_rat: RatCharacter)
+signal stepped(world_pos: Vector3, is_sprinting: bool)
+signal jumped(world_pos: Vector3)
+signal landed(world_pos: Vector3)
+signal squeeze_changed(squeezed: bool)
+signal climb_stepped(world_pos: Vector3)
 
 const WALK_SPEED := 4.6
 const SQUEEZE_SPEED := 3.6
@@ -32,18 +37,27 @@ var is_trapped: bool = false
 var is_rescuing: bool = false
 var rescue_progress: float = 0.0
 
+@export_group("Character Model & Animation")
+@export var custom_model_scene: PackedScene
+@export var custom_model_path: String = ""
+@export var animation_overrides: Dictionary = {}
+
 var exit_vent: ExitVent = null
 var exit_vents: Array[ExitVent] = []
 var partner_rat: RatCharacter = null
 var camera_rig: ThirdPersonCamera
 var touch_controls: TouchControls = null
 var input_reader: PlayerInput = PlayerInput.new()
+var animator: CharacterAnimator
 
 var _squeeze_toggled: bool = false
 var _stamina_regen_wait: float = 0.0
 var _sprint_ping_timer: float = 0.0
 var _sprint_locked: bool = false
 var _chew_wiggle_time: float = 0.0
+var _step_timer: float = 0.0
+var _climb_step_timer: float = 0.0
+var _was_on_floor: bool = true
 var _overlapping_climbables: Array[ClimbableSurface] = []
 var _climb_timer: float = 0.0
 var _climb_regrab_cooldown: float = 0.0
@@ -54,6 +68,7 @@ var _squeeze_shape: CapsuleShape3D
 var _ceiling_check_shape: SphereShape3D
 
 var _visual_root: Node3D
+var _body_node: Node3D
 var _fur_mat: StandardMaterial3D
 var _cage_node: Node3D
 var _facing_yaw: float = 0.0
@@ -83,6 +98,14 @@ func _ready() -> void:
 	add_child(_col_shape)
 
 	_build_visual_mesh()
+
+	animator = CharacterAnimator.new()
+	animator.name = "CharacterAnimator"
+	animator.walk_reference_speed = WALK_SPEED
+	animator.run_reference_speed = SPRINT_SPEED
+	animator.climb_reference_speed = CLIMB_SPEED
+	add_child(animator)
+	animator.configure(_visual_root, _body_node, true, animation_overrides)
 
 	camera_rig = ThirdPersonCamera.new()
 	camera_rig.name = "CameraRig"
@@ -127,6 +150,9 @@ func configure(player_controlled: bool, spawn_pos: Vector3, vents: Array, p_slot
 	_sprint_locked = false
 	_stamina_regen_wait = 0.0
 	_sprint_ping_timer = 0.0
+	_step_timer = 0.0
+	_climb_step_timer = 0.0
+	_was_on_floor = true
 	var under_cover := has_low_ceiling()
 	_squeeze_toggled = under_cover
 	_apply_squeeze_state(under_cover)
@@ -283,6 +309,7 @@ func drive_input(
 		next_squeeze = true
 	if next_squeeze != is_squeezed:
 		_apply_squeeze_state(next_squeeze)
+		squeeze_changed.emit(next_squeeze)
 
 	# 2. Handle Partner Rescue & Vent Chewing
 	is_chewing = false
@@ -337,17 +364,25 @@ func drive_input(
 			stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
 
 	# 5. Velocity & Vertical Platforming
+	var was_on_floor_pre := is_on_floor()
+	var did_jump := false
 	if is_climbing and active_climb != null:
 		_climb_timer += delta
 		floor_snap_length = 0.0
 		velocity.x = lerpf(velocity.x, move_dir.x * 2.2, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * 2.2, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.y = climb_dir_y * CLIMB_SPEED
+		if absf(climb_dir_y) > 0.15:
+			_climb_step_timer += delta
+			if _climb_step_timer >= 0.24:
+				_climb_step_timer = 0.0
+				climb_stepped.emit(global_position)
 
 		if wants_jump and _climb_timer > 0.20:
 			is_climbing = false
 			_climb_regrab_cooldown = 0.35
 			velocity.y = JUMP_VELOCITY * 0.90
+			did_jump = true
 		elif global_position.y >= active_climb.top_y - 0.14 and climb_dir_y > 0.05:
 			var exit_dir := active_climb.ledge_exit_dir
 			if exit_dir.length() < 0.05:
@@ -370,17 +405,34 @@ func drive_input(
 		velocity.x = lerpf(velocity.x, horiz.x, clampf(delta * 16.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, horiz.z, clampf(delta * 16.0, 0.0, 1.0))
 
-		if is_on_floor():
+		if was_on_floor_pre:
 			if velocity.y < 0.0:
 				velocity.y = 0.0
 			if wants_jump and not is_squeezed and not is_chewing and not has_low_ceiling():
 				velocity.y = JUMP_VELOCITY
+				did_jump = true
 		else:
 			velocity.y -= GRAVITY * delta
 
 		floor_snap_length = 0.25 if velocity.y <= 0.05 else 0.0
 
 	move_and_slide()
+
+	if did_jump:
+		jumped.emit(global_position)
+	elif not _was_on_floor and is_on_floor() and not is_climbing:
+		landed.emit(global_position)
+	_was_on_floor = is_on_floor()
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and not is_climbing and not is_chewing and horiz_speed > 0.6:
+		var step_interval := 0.17 if is_sprinting else (0.36 if is_squeezed else 0.26)
+		_step_timer += delta
+		if _step_timer >= step_interval:
+			_step_timer = 0.0
+			stepped.emit(global_position, is_sprinting)
+	else:
+		_step_timer = 0.12
 
 	# Push light clutter bodies gently
 	for i in get_slide_collision_count():
@@ -392,7 +444,7 @@ func drive_input(
 			push_dir.y = 0.15
 			rb.apply_central_impulse(push_dir.normalized() * 0.45)
 
-	# 5. Visual orientation & squish animation
+	# 6. Visual orientation & character animation
 	if is_moving:
 		var target_yaw := atan2(-move_dir.x, -move_dir.z)
 		_facing_yaw = lerp_angle(_facing_yaw, target_yaw, clampf(delta * 14.0, 0.0, 1.0))
@@ -402,10 +454,22 @@ func drive_input(
 
 	if _visual_root:
 		_visual_root.rotation.y = _facing_yaw
-		var target_scale := Vector3(1.14, 0.56, 1.06) if is_squeezed else Vector3.ONE
-		if is_chewing:
-			target_scale += Vector3(0.0, sin(_chew_wiggle_time) * 0.06, 0.0)
-		_visual_root.scale = _visual_root.scale.lerp(target_scale, clampf(delta * 14.0, 0.0, 1.0))
+	if animator:
+		var anim_state := "idle"
+		if is_climbing:
+			anim_state = "climbing"
+		elif not is_on_floor():
+			anim_state = "jumping"
+		elif is_sprinting and horiz_speed > 0.6:
+			anim_state = "running"
+		elif horiz_speed > 0.35:
+			anim_state = "walking"
+		animator.update_animation(delta, anim_state, {
+			"horiz_speed": horiz_speed,
+			"climb_speed": velocity.y,
+			"is_squeezed": is_squeezed,
+			"is_chewing": is_chewing or is_rescuing,
+		})
 
 
 func _apply_squeeze_state(squeezed: bool) -> void:
@@ -429,93 +493,128 @@ func _build_visual_mesh() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	_fur_mat = StandardMaterial3D.new()
-	_fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
-	_fur_mat.roughness = 0.78
+	var custom_rig := AssetLibrary.instantiate_character_model("rat", custom_model_scene, custom_model_path)
+	if custom_rig != null:
+		custom_rig.name = "CustomRatModel"
+		_visual_root.add_child(custom_rig)
+		_body_node = custom_rig
+	else:
+		_body_node = Node3D.new()
+		_body_node.name = "BodyPose"
+		_visual_root.add_child(_body_node)
 
-	var pink_mat := StandardMaterial3D.new()
-	pink_mat.albedo_color = Color(0.90, 0.62, 0.66)
-	pink_mat.roughness = 0.65
+		_fur_mat = StandardMaterial3D.new()
+		_fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
+		_fur_mat.roughness = 0.78
 
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.06, 0.06, 0.08)
-	eye_mat.roughness = 0.2
+		var pink_mat := StandardMaterial3D.new()
+		pink_mat.albedo_color = Color(0.90, 0.62, 0.66)
+		pink_mat.roughness = 0.65
 
-	# Torso (ellipsoid sphere)
-	var body := MeshInstance3D.new()
-	var body_sph := SphereMesh.new()
-	body_sph.radius = 0.18
-	body_sph.height = 0.36
-	body.mesh = body_sph
-	body.scale = Vector3(1.0, 0.85, 1.45)
-	body.position = Vector3(0.0, 0.16, 0.04)
-	body.material_override = _fur_mat
-	_visual_root.add_child(body)
+		var eye_mat := StandardMaterial3D.new()
+		eye_mat.albedo_color = Color(0.06, 0.06, 0.08)
+		eye_mat.roughness = 0.2
 
-	# Head
-	var head := MeshInstance3D.new()
-	var head_sph := SphereMesh.new()
-	head_sph.radius = 0.12
-	head_sph.height = 0.24
-	head.mesh = head_sph
-	head.position = Vector3(0.0, 0.19, -0.20)
-	head.material_override = _fur_mat
-	_visual_root.add_child(head)
+		# Torso (ellipsoid sphere)
+		var body := MeshInstance3D.new()
+		body.name = "Torso"
+		var body_sph := SphereMesh.new()
+		body_sph.radius = 0.18
+		body_sph.height = 0.36
+		body.mesh = body_sph
+		body.scale = Vector3(1.0, 0.85, 1.45)
+		body.position = Vector3(0.0, 0.16, 0.04)
+		body.material_override = _fur_mat
+		_body_node.add_child(body)
 
-	# Cone Snout (points forward along -Z)
-	var snout := MeshInstance3D.new()
-	var snout_cone := CylinderMesh.new()
-	snout_cone.top_radius = 0.015
-	snout_cone.bottom_radius = 0.075
-	snout_cone.height = 0.14
-	snout.mesh = snout_cone
-	snout.rotation.x = -PI * 0.5
-	snout.position = Vector3(0.0, 0.18, -0.32)
-	snout.material_override = _fur_mat
-	_visual_root.add_child(snout)
+		# 4 tiny articulated paws
+		var leg_offsets := [
+			Vector3(-0.09, 0.06, -0.10),
+			Vector3(0.09, 0.06, -0.10),
+			Vector3(-0.09, 0.06, 0.14),
+			Vector3(0.09, 0.06, 0.14),
+		]
+		for i in leg_offsets.size():
+			var leg := MeshInstance3D.new()
+			leg.name = "Leg%d" % i
+			var leg_cyl := CylinderMesh.new()
+			leg_cyl.top_radius = 0.032
+			leg_cyl.bottom_radius = 0.025
+			leg_cyl.height = 0.12
+			leg.mesh = leg_cyl
+			leg.position = leg_offsets[i]
+			leg.material_override = pink_mat
+			_body_node.add_child(leg)
 
-	# Pink Nose
-	var nose := MeshInstance3D.new()
-	var nose_sph := SphereMesh.new()
-	nose_sph.radius = 0.025
-	nose_sph.height = 0.05
-	nose.mesh = nose_sph
-	nose.position = Vector3(0.0, 0.18, -0.39)
-	nose.material_override = pink_mat
-	_visual_root.add_child(nose)
+		# Head group (Head + Snout + Nose + Ears + Eyes)
+		var head_grp := Node3D.new()
+		head_grp.name = "Head"
+		head_grp.position = Vector3(0.0, 0.19, -0.20)
+		_body_node.add_child(head_grp)
 
-	# Ears
-	for side in [-1.0, 1.0]:
-		var ear := MeshInstance3D.new()
-		var ear_sph := SphereMesh.new()
-		ear_sph.radius = 0.075
-		ear_sph.height = 0.15
-		ear.mesh = ear_sph
-		ear.scale = Vector3(0.9, 1.0, 0.32)
-		ear.position = Vector3(side * 0.09, 0.29, -0.16)
-		ear.material_override = pink_mat
-		_visual_root.add_child(ear)
+		var head := MeshInstance3D.new()
+		var head_sph := SphereMesh.new()
+		head_sph.radius = 0.12
+		head_sph.height = 0.24
+		head.mesh = head_sph
+		head.material_override = _fur_mat
+		head_grp.add_child(head)
 
-		var eye := MeshInstance3D.new()
-		var eye_sph := SphereMesh.new()
-		eye_sph.radius = 0.022
-		eye_sph.height = 0.044
-		eye.mesh = eye_sph
-		eye.position = Vector3(side * 0.06, 0.22, -0.28)
-		eye.material_override = eye_mat
-		_visual_root.add_child(eye)
+		# Cone Snout (points forward along -Z)
+		var snout := MeshInstance3D.new()
+		var snout_cone := CylinderMesh.new()
+		snout_cone.top_radius = 0.015
+		snout_cone.bottom_radius = 0.075
+		snout_cone.height = 0.14
+		snout.mesh = snout_cone
+		snout.rotation.x = -PI * 0.5
+		snout.position = Vector3(0.0, -0.01, -0.12)
+		snout.material_override = _fur_mat
+		head_grp.add_child(snout)
 
-	# Tail
-	var tail := MeshInstance3D.new()
-	var tail_cyl := CylinderMesh.new()
-	tail_cyl.top_radius = 0.014
-	tail_cyl.bottom_radius = 0.032
-	tail_cyl.height = 0.44
-	tail.mesh = tail_cyl
-	tail.rotation.x = deg_to_rad(-72.0)
-	tail.position = Vector3(0.0, 0.15, 0.42)
-	tail.material_override = pink_mat
-	_visual_root.add_child(tail)
+		# Pink Nose
+		var nose := MeshInstance3D.new()
+		var nose_sph := SphereMesh.new()
+		nose_sph.radius = 0.025
+		nose_sph.height = 0.05
+		nose.mesh = nose_sph
+		nose.position = Vector3(0.0, -0.01, -0.19)
+		nose.material_override = pink_mat
+		head_grp.add_child(nose)
+
+		# Ears & Eyes
+		for side in [-1.0, 1.0]:
+			var ear := MeshInstance3D.new()
+			var ear_sph := SphereMesh.new()
+			ear_sph.radius = 0.075
+			ear_sph.height = 0.15
+			ear.mesh = ear_sph
+			ear.scale = Vector3(0.9, 1.0, 0.32)
+			ear.position = Vector3(side * 0.09, 0.10, 0.04)
+			ear.material_override = pink_mat
+			head_grp.add_child(ear)
+
+			var eye := MeshInstance3D.new()
+			var eye_sph := SphereMesh.new()
+			eye_sph.radius = 0.022
+			eye_sph.height = 0.044
+			eye.mesh = eye_sph
+			eye.position = Vector3(side * 0.06, 0.03, -0.08)
+			eye.material_override = eye_mat
+			head_grp.add_child(eye)
+
+		# Tail
+		var tail := MeshInstance3D.new()
+		tail.name = "Tail"
+		var tail_cyl := CylinderMesh.new()
+		tail_cyl.top_radius = 0.014
+		tail_cyl.bottom_radius = 0.032
+		tail_cyl.height = 0.44
+		tail.mesh = tail_cyl
+		tail.rotation.x = deg_to_rad(-72.0)
+		tail.position = Vector3(0.0, 0.15, 0.42)
+		tail.material_override = pink_mat
+		_body_node.add_child(tail)
 
 	# Translucent rescue cage shown when trapped in Co-op
 	_cage_node = Node3D.new()
