@@ -6,6 +6,7 @@ signal resume_requested
 signal rematch_requested
 signal swap_role_requested
 signal menu_requested
+signal touch_mode_cycled
 
 var _menu_root: Control
 var _hud_root: Control
@@ -20,6 +21,7 @@ var _objective_label: Label
 var _toast_label: Label
 var _toast_timer: float = 0.0
 
+var _ab_panel: PanelContainer
 var _primary_bar_label: Label
 var _primary_bar: ProgressBar
 var _secondary_bar_label: Label
@@ -30,6 +32,13 @@ var _chew_label: Label
 var _chew_bar: ProgressBar
 var _ping_dir_label: Label
 var _ping_dir_timer: float = 0.0
+
+# Focus & Touch mode widgets
+var _rat_btn: Button
+var _resume_btn: Button
+var _rematch_btn: Button
+var _touch_menu_btn: Button
+var _touch_pause_btn: Button
 
 # End screen widgets
 var _end_title_label: Label
@@ -62,34 +71,67 @@ func show_menu() -> void:
 	_hud_root.visible = false
 	_pause_root.visible = false
 	_end_root.visible = false
+	if _rat_btn:
+		_rat_btn.grab_focus()
 
 
-func show_playing(role: String) -> void:
+func show_playing(role: String, touch_active: bool = false) -> void:
 	_menu_root.visible = false
 	_hud_root.visible = true
 	_pause_root.visible = false
 	_end_root.visible = false
 	_toast_label.visible = false
 	_ping_dir_label.visible = false
+	set_touch_hud_layout(touch_active)
 
 	if role == "rat":
 		_role_label.text = "ROLE: RAT"
 		_role_label.modulate = Color(0.45, 0.85, 1.0)
-		_objective_label.text = "Survive until 01:00 or Chew Vent [E], then escape!"
-		_primary_bar_label.text = "Adrenaline Stamina [Shift]"
+		_objective_label.text = "Survive to 01:00 or Chew Vent [E / X], then escape!"
+		_primary_bar_label.text = "Adrenaline Stamina [Shift / LB]"
 		_secondary_bar_label.text = "Noise Level"
 	else:
 		_role_label.text = "ROLE: CAT"
 		_role_label.modulate = Color(1.0, 0.68, 0.30)
-		_objective_label.text = "Track pings [Q / RMB] and catch the Rat [Space / LMB]!"
-		_primary_bar_label.text = "Pounce [Space / LMB]"
-		_secondary_bar_label.text = "Sound Ping Sense [Q / RMB]"
+		_objective_label.text = "Track pings [Q / Y] and catch the Rat [Space / RB]!"
+		_primary_bar_label.text = "Pounce [Space / LMB / RB]"
+		_secondary_bar_label.text = "Sound Ping Sense [Q / RMB / Y]"
 	if _chew_panel:
 		_chew_panel.visible = false
 
 
+func set_touch_hud_layout(touch_active: bool) -> void:
+	if _ab_panel == null:
+		return
+	if touch_active:
+		# Move below Top-Left role badge so Bottom-Left stays clear for virtual joystick
+		_ab_panel.anchor_top = 0.0
+		_ab_panel.anchor_bottom = 0.0
+		_ab_panel.offset_left = 16
+		_ab_panel.offset_right = 356
+		_ab_panel.offset_top = 92
+		_ab_panel.offset_bottom = 220
+	else:
+		_ab_panel.anchor_top = 1.0
+		_ab_panel.anchor_bottom = 1.0
+		_ab_panel.offset_left = 16
+		_ab_panel.offset_right = 356
+		_ab_panel.offset_top = -144
+		_ab_panel.offset_bottom = -16
+
+
+func set_touch_mode_label(mode_str: String) -> void:
+	var txt := "Touch Controls: %s" % mode_str.capitalize()
+	if _touch_menu_btn:
+		_touch_menu_btn.text = txt
+	if _touch_pause_btn:
+		_touch_pause_btn.text = txt
+
+
 func show_pause(paused: bool) -> void:
 	_pause_root.visible = paused
+	if paused and _resume_btn:
+		_resume_btn.grab_focus()
 
 
 func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats_text: String) -> void:
@@ -102,6 +144,8 @@ func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats
 	_end_title_label.modulate = Color(0.32, 0.95, 0.52) if won else Color(1.0, 0.38, 0.34)
 	_end_subtitle_label.text = subtitle_text
 	_end_stats_label.text = stats_text
+	if _rematch_btn:
+		_rematch_btn.grab_focus()
 
 
 func show_toast(msg: String, color: Color = Color(1.0, 0.90, 0.40), duration: float = 2.4) -> void:
@@ -271,18 +315,18 @@ func _build_hud() -> void:
 	_hud_root.add_child(_ping_dir_label)
 
 	# Bottom-Left Abilities & Bars
-	var ab_panel := _make_panel(Vector2(340, 128))
-	ab_panel.anchor_top = 1.0
-	ab_panel.anchor_bottom = 1.0
-	ab_panel.offset_left = 16
-	ab_panel.offset_right = 356
-	ab_panel.offset_top = -144
-	ab_panel.offset_bottom = -16
-	_hud_root.add_child(ab_panel)
+	_ab_panel = _make_panel(Vector2(340, 128))
+	_ab_panel.anchor_top = 1.0
+	_ab_panel.anchor_bottom = 1.0
+	_ab_panel.offset_left = 16
+	_ab_panel.offset_right = 356
+	_ab_panel.offset_top = -144
+	_ab_panel.offset_bottom = -16
+	_hud_root.add_child(_ab_panel)
 
 	var ab_vb := VBoxContainer.new()
 	ab_vb.add_theme_constant_override("separation", 5)
-	ab_panel.add_child(ab_vb)
+	_ab_panel.add_child(ab_vb)
 
 	_primary_bar_label = Label.new()
 	_primary_bar_label.add_theme_font_size_override("font_size", 13)
@@ -348,12 +392,12 @@ func _build_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_root.add_child(center)
 
-	var card := _make_panel(Vector2(660, 440))
-	card.custom_minimum_size = Vector2(660, 440)
+	var card := _make_panel(Vector2(690, 480))
+	card.custom_minimum_size = Vector2(690, 480)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
 
 	var title := Label.new()
@@ -375,29 +419,40 @@ func _build_menu() -> void:
 	vb.add_child(cards_hb)
 
 	# Rat Role Card
-	var rat_btn := _make_role_card(
+	_rat_btn = _make_role_card(
 		"PLAY AS RAT",
-		"Small, nimble prey.\n• [Shift] Adrenaline Sprint (loud!)\n• [C / Ctrl] Squeeze under furniture\n• [E] Chew Vent or survive to 01:00",
+		"Small, nimble prey.\n• Sprint: Shift / LB / LT / Touch\n• Squeeze: C / B / Touch\n• Chew Vent: E / X / Touch",
 		Color(0.24, 0.58, 0.78)
 	)
-	rat_btn.pressed.connect(func() -> void: role_selected.emit("rat"))
-	cards_hb.add_child(rat_btn)
+	_rat_btn.pressed.connect(func() -> void: role_selected.emit("rat"))
+	cards_hb.add_child(_rat_btn)
 
 	# Cat Role Card
 	var cat_btn := _make_role_card(
 		"PLAY AS CAT",
-		"Fast, relentless hunter.\n• [Space / LMB] Pounce lunge\n• [Q / RMB] Sound Ping sense\n• Catch the Rat before 00:00!",
+		"Fast, relentless hunter.\n• Pounce: Space / LMB / RB / RT / A\n• Sound Ping: Q / RMB / LB / Y\n• Catch the Rat before 00:00!",
 		Color(0.82, 0.44, 0.18)
 	)
 	cat_btn.pressed.connect(func() -> void: role_selected.emit("cat"))
 	cards_hb.add_child(cat_btn)
 
+	var footer_hb := HBoxContainer.new()
+	footer_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer_hb.add_theme_constant_override("separation", 16)
+	vb.add_child(footer_hb)
+
 	var controls := Label.new()
-	controls.text = "Controls: WASD Move  •  Mouse Look  •  Esc Pause"
+	controls.text = "PC: WASD+Mouse  •  Xbox: Sticks+Triggers  •  Android: Touch"
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.modulate = Color(0.75, 0.78, 0.85)
-	controls.add_theme_font_size_override("font_size", 14)
-	vb.add_child(controls)
+	controls.add_theme_font_size_override("font_size", 13)
+	footer_hb.add_child(controls)
+
+	_touch_menu_btn = Button.new()
+	_touch_menu_btn.text = "Touch Controls: Auto"
+	_touch_menu_btn.custom_minimum_size = Vector2(200, 32)
+	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
+	footer_hb.add_child(_touch_menu_btn)
 
 
 func _build_pause_menu() -> void:
@@ -415,8 +470,8 @@ func _build_pause_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.add_child(center)
 
-	var card := _make_panel(Vector2(340, 260))
-	card.custom_minimum_size = Vector2(340, 260)
+	var card := _make_panel(Vector2(340, 300))
+	card.custom_minimum_size = Vector2(340, 300)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -430,17 +485,23 @@ func _build_pause_menu() -> void:
 	title.add_theme_font_size_override("font_size", 28)
 	vb.add_child(title)
 
-	var resume_btn := Button.new()
-	resume_btn.text = "Resume"
-	resume_btn.custom_minimum_size = Vector2(220, 40)
-	resume_btn.pressed.connect(func() -> void: resume_requested.emit())
-	vb.add_child(resume_btn)
+	_resume_btn = Button.new()
+	_resume_btn.text = "Resume"
+	_resume_btn.custom_minimum_size = Vector2(220, 40)
+	_resume_btn.pressed.connect(func() -> void: resume_requested.emit())
+	vb.add_child(_resume_btn)
 
 	var restart_btn := Button.new()
 	restart_btn.text = "Restart Round"
 	restart_btn.custom_minimum_size = Vector2(220, 40)
 	restart_btn.pressed.connect(func() -> void: rematch_requested.emit())
 	vb.add_child(restart_btn)
+
+	_touch_pause_btn = Button.new()
+	_touch_pause_btn.text = "Touch Controls: Auto"
+	_touch_pause_btn.custom_minimum_size = Vector2(220, 38)
+	_touch_pause_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
+	vb.add_child(_touch_pause_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Main Menu"
@@ -494,11 +555,11 @@ func _build_end_screen() -> void:
 	btn_row.add_theme_constant_override("separation", 12)
 	vb.add_child(btn_row)
 
-	var rematch_btn := Button.new()
-	rematch_btn.text = "Rematch"
-	rematch_btn.custom_minimum_size = Vector2(130, 42)
-	rematch_btn.pressed.connect(func() -> void: rematch_requested.emit())
-	btn_row.add_child(rematch_btn)
+	_rematch_btn = Button.new()
+	_rematch_btn.text = "Rematch"
+	_rematch_btn.custom_minimum_size = Vector2(130, 42)
+	_rematch_btn.pressed.connect(func() -> void: rematch_requested.emit())
+	btn_row.add_child(_rematch_btn)
 
 	var swap_btn := Button.new()
 	swap_btn.text = "Swap Role"
@@ -543,6 +604,11 @@ func _make_role_card(title_text: String, body_text: String, accent: Color) -> Bu
 	hover.bg_color = Color(accent.r * 0.44, accent.g * 0.44, accent.b * 0.44, 0.98)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", hover)
+
+	var focus_sb := hover.duplicate()
+	focus_sb.border_color = Color(1.0, 0.95, 0.55)
+	focus_sb.set_border_width_all(4)
+	btn.add_theme_stylebox_override("focus", focus_sb)
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)

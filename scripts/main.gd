@@ -13,6 +13,8 @@ var _menu_cam_angle: float = 0.0
 
 var _kitchen: KitchenBuilder
 var _hud: GameHUD
+var _touch_controls: TouchControls
+var _touch_mode: String = "auto" # "auto", "on", "off"
 var _sfx: SoundFX
 var _menu_camera: Camera3D
 var _vfx_root: Node3D
@@ -59,8 +61,18 @@ func _ready() -> void:
 	_hud.rematch_requested.connect(_on_rematch_requested)
 	_hud.swap_role_requested.connect(_on_swap_role_requested)
 	_hud.menu_requested.connect(_on_menu_requested)
+	_hud.touch_mode_cycled.connect(_on_touch_mode_cycled)
 	add_child(_hud)
 
+	_touch_controls = TouchControls.new()
+	_touch_controls.name = "TouchControls"
+	_touch_controls.pause_pressed.connect(func() -> void:
+		if _state == GameState.PLAYING:
+			_set_paused(true)
+	)
+	add_child(_touch_controls)
+
+	_hud.set_touch_mode_label(_touch_mode)
 	_enter_menu()
 
 
@@ -70,6 +82,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_paused(true)
 		elif _state == GameState.PAUSED:
 			_set_paused(false)
+	elif _state == GameState.PAUSED and event.is_action_pressed(&"ui_cancel"):
+		_set_paused(false)
 
 
 func _process(delta: float) -> void:
@@ -92,8 +106,11 @@ func _process(delta: float) -> void:
 	_hud.update_timer(_time_left, _kitchen.exit_vent.is_open, _kitchen.exit_vent.get_chew_ratio())
 	if _player_role == "rat" and _rat != null:
 		_hud.update_rat_hud(_rat, _kitchen.exit_vent)
+		var can_chew := not _kitchen.exit_vent.is_open and _kitchen.exit_vent.rat_in_chew_zone
+		_touch_controls.update_rat_state(_rat.is_squeezed, can_chew, _rat.is_chewing)
 	elif _player_role == "cat" and _cat != null:
 		_hud.update_cat_hud(_cat)
+		_touch_controls.update_cat_state(_cat.pounce_cooldown_left, _cat.is_in_recovery(), _cat.sense_cooldown_left)
 
 	if _time_left <= 0.0:
 		_end_match(false, "TIME_EXPIRED")
@@ -103,6 +120,8 @@ func _enter_menu() -> void:
 	get_tree().paused = false
 	_state = GameState.MENU
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _touch_controls:
+		_touch_controls.set_active(false)
 	_clear_match_entities()
 	_menu_camera.current = true
 	_hud.show_menu()
@@ -127,12 +146,14 @@ func _start_match(role: String) -> void:
 	_rat = RatCharacter.new()
 	_rat.name = "Rat"
 	_actors_root.add_child(_rat)
+	_rat.touch_controls = _touch_controls
 	_rat.configure(role == "rat", _kitchen.get_random_rat_spawn(), vent)
 	_rat.sound_ping_emitted.connect(_on_sound_ping)
 
 	_cat = CatCharacter.new()
 	_cat.name = "Cat"
 	_actors_root.add_child(_cat)
+	_cat.touch_controls = _touch_controls
 	_cat.configure(role == "cat", _kitchen.cat_spawn_point, _rat)
 	_cat.rat_caught.connect(_on_rat_caught)
 	_cat.pounce_started.connect(_on_cat_pounce_started)
@@ -154,13 +175,15 @@ func _start_match(role: String) -> void:
 	_rat.match_active = true
 	_cat.match_active = true
 	_state = GameState.PLAYING
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_hud.show_playing(role)
+
+	var touch_active := _is_touch_active()
+	_hud.show_playing(role, touch_active)
+	_sync_active_input_mode()
 
 	if role == "rat":
 		_hud.show_toast("REACH THE EAST VENT! Hide under furniture.", Color(0.45, 0.88, 1.0), 3.0)
 	else:
-		_hud.show_toast("HUNT THE RAT! Use [Q / RMB] Sound Ping.", Color(1.0, 0.70, 0.30), 3.0)
+		_hud.show_toast("HUNT THE RAT! Use Sound Ping to locate it.", Color(1.0, 0.70, 0.30), 3.0)
 
 
 func _set_paused(paused: bool) -> void:
@@ -168,11 +191,13 @@ func _set_paused(paused: bool) -> void:
 		_state = GameState.PAUSED
 		get_tree().paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if _touch_controls:
+			_touch_controls.set_active(false)
 		_hud.show_pause(true)
 	else:
 		_state = GameState.PLAYING
 		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_sync_active_input_mode()
 		_hud.show_pause(false)
 
 
@@ -185,6 +210,8 @@ func _end_match(rat_won: bool, reason: String) -> void:
 		_rat.match_active = false
 	if _cat:
 		_cat.match_active = false
+	if _touch_controls:
+		_touch_controls.set_active(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var player_won := (rat_won and _player_role == "rat") or (not rat_won and _player_role == "cat")
@@ -353,6 +380,38 @@ func _on_menu_requested() -> void:
 	_enter_menu()
 
 
+func _on_touch_mode_cycled() -> void:
+	match _touch_mode:
+		"auto":
+			_touch_mode = "on"
+		"on":
+			_touch_mode = "off"
+		_:
+			_touch_mode = "auto"
+	_hud.set_touch_mode_label(_touch_mode)
+	if _state == GameState.PLAYING or _state == GameState.PAUSED:
+		_hud.set_touch_hud_layout(_is_touch_active())
+
+
+func _is_touch_active() -> bool:
+	if _touch_mode == "on":
+		return true
+	if _touch_mode == "off":
+		return false
+	return OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
+
+
+func _sync_active_input_mode() -> void:
+	var touch_active := _is_touch_active()
+	_hud.set_touch_hud_layout(touch_active)
+	if _touch_controls:
+		_touch_controls.set_role(_player_role)
+		var cam := _rat.camera_rig if _player_role == "rat" and _rat != null else (_cat.camera_rig if _cat != null else null)
+		_touch_controls.set_camera(cam)
+		_touch_controls.set_active(touch_active)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_active else Input.MOUSE_MODE_CAPTURED
+
+
 func _format_ping_direction(from_pos: Vector3, to_pos: Vector3, forward_dir: Vector3) -> String:
 	var to_target := Vector3(to_pos.x - from_pos.x, 0.0, to_pos.z - from_pos.z)
 	var dist := int(roundf(to_target.length()))
@@ -381,25 +440,57 @@ func _format_ping_direction(from_pos: Vector3, to_pos: Vector3, forward_dir: Vec
 
 
 func _ensure_input_actions() -> void:
+	# Movement (Keyboard + Xbox Left Stick + D-Pad)
 	_add_key_action(&"move_forward", [KEY_W, KEY_UP])
-	_add_key_action(&"move_backward", [KEY_S, KEY_DOWN])
-	_add_key_action(&"move_left", [KEY_A, KEY_LEFT])
-	_add_key_action(&"move_right", [KEY_D, KEY_RIGHT])
-	_add_key_action(&"sprint", [KEY_SHIFT])
-	_add_key_action(&"squeeze", [KEY_C, KEY_CTRL])
-	_add_key_action(&"interact", [KEY_E])
-	_add_key_action(&"pause", [KEY_ESCAPE])
+	_add_joy_button_action(&"move_forward", [JOY_BUTTON_DPAD_UP])
+	_add_joy_axis_action(&"move_forward", JOY_AXIS_LEFT_Y, -1.0)
 
+	_add_key_action(&"move_backward", [KEY_S, KEY_DOWN])
+	_add_joy_button_action(&"move_backward", [JOY_BUTTON_DPAD_DOWN])
+	_add_joy_axis_action(&"move_backward", JOY_AXIS_LEFT_Y, 1.0)
+
+	_add_key_action(&"move_left", [KEY_A, KEY_LEFT])
+	_add_joy_button_action(&"move_left", [JOY_BUTTON_DPAD_LEFT])
+	_add_joy_axis_action(&"move_left", JOY_AXIS_LEFT_X, -1.0)
+
+	_add_key_action(&"move_right", [KEY_D, KEY_RIGHT])
+	_add_joy_button_action(&"move_right", [JOY_BUTTON_DPAD_RIGHT])
+	_add_joy_axis_action(&"move_right", JOY_AXIS_LEFT_X, 1.0)
+
+	# Camera Look (Xbox Right Stick)
+	_add_joy_axis_action(&"look_left", JOY_AXIS_RIGHT_X, -1.0)
+	_add_joy_axis_action(&"look_right", JOY_AXIS_RIGHT_X, 1.0)
+	_add_joy_axis_action(&"look_up", JOY_AXIS_RIGHT_Y, -1.0)
+	_add_joy_axis_action(&"look_down", JOY_AXIS_RIGHT_Y, 1.0)
+
+	# Rat Abilities (Keyboard + Xbox LB / LT / B / RS / X / A)
+	_add_key_action(&"sprint", [KEY_SHIFT])
+	_add_joy_button_action(&"sprint", [JOY_BUTTON_LEFT_SHOULDER])
+	_add_joy_axis_action(&"sprint", JOY_AXIS_TRIGGER_LEFT, 1.0)
+
+	_add_key_action(&"squeeze", [KEY_C, KEY_CTRL])
+	_add_joy_button_action(&"squeeze", [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK])
+
+	_add_key_action(&"interact", [KEY_E])
+	_add_joy_button_action(&"interact", [JOY_BUTTON_X, JOY_BUTTON_A])
+
+	# Cat Abilities (Keyboard + Xbox RB / RT / A / LB / LT / Y; Mouse handled in CatCharacter)
 	_add_key_action(&"pounce", [KEY_SPACE])
-	_add_mouse_action(&"pounce", MOUSE_BUTTON_LEFT)
+	_add_joy_button_action(&"pounce", [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_A])
+	_add_joy_axis_action(&"pounce", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 
 	_add_key_action(&"sound_ping", [KEY_Q])
-	_add_mouse_action(&"sound_ping", MOUSE_BUTTON_RIGHT)
+	_add_joy_button_action(&"sound_ping", [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_Y])
+	_add_joy_axis_action(&"sound_ping", JOY_AXIS_TRIGGER_LEFT, 1.0)
+
+	# System (Esc + Xbox Start)
+	_add_key_action(&"pause", [KEY_ESCAPE])
+	_add_joy_button_action(&"pause", [JOY_BUTTON_START])
 
 
 func _add_key_action(action_name: StringName, keys: Array) -> void:
 	if not InputMap.has_action(action_name):
-		InputMap.add_action(action_name)
+		InputMap.add_action(action_name, 0.2)
 	for k in keys:
 		var ev := InputEventKey.new()
 		ev.keycode = k as Key
@@ -407,10 +498,21 @@ func _add_key_action(action_name: StringName, keys: Array) -> void:
 			InputMap.action_add_event(action_name, ev)
 
 
-func _add_mouse_action(action_name: StringName, button: MouseButton) -> void:
+func _add_joy_button_action(action_name: StringName, buttons: Array) -> void:
 	if not InputMap.has_action(action_name):
-		InputMap.add_action(action_name)
-	var ev := InputEventMouseButton.new()
-	ev.button_index = button
+		InputMap.add_action(action_name, 0.2)
+	for b in buttons:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = b as JoyButton
+		if not InputMap.action_has_event(action_name, ev):
+			InputMap.action_add_event(action_name, ev)
+
+
+func _add_joy_axis_action(action_name: StringName, axis: JoyAxis, axis_val: float) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name, 0.2)
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = axis_val
 	if not InputMap.action_has_event(action_name, ev):
 		InputMap.action_add_event(action_name, ev)

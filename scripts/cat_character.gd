@@ -28,6 +28,7 @@ var pounce_state: PounceState = PounceState.READY
 var pounce_cooldown_left: float = 0.0
 var sense_cooldown_left: float = 0.0
 var camera_rig: ThirdPersonCamera
+var touch_controls: TouchControls = null
 
 var _state_timer: float = 0.0
 var _pounce_dir: Vector3 = Vector3.FORWARD
@@ -98,10 +99,15 @@ func get_facing_direction() -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_player or not match_active:
 		return
-	if event.is_action_pressed(&"pounce"):
-		_queued_pounce = true
-	if event.is_action_pressed(&"sound_ping"):
-		_queued_sense = true
+	if event is InputEventMouseButton:
+		if event.device == InputEvent.DEVICE_ID_EMULATION or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				_queued_pounce = true
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
+				_queued_sense = true
 
 
 func _physics_process(delta: float) -> void:
@@ -110,15 +116,19 @@ func _physics_process(delta: float) -> void:
 	if not is_player:
 		return
 
-	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward", 0.18)
+	if touch_controls != null and touch_controls.visible and touch_controls.move_vec.length() > 0.01:
+		input_vec = touch_controls.move_vec
+
 	var basis := camera_rig.get_planar_basis()
 	var move_dir := basis * Vector3(input_vec.x, 0.0, input_vec.y)
 	move_dir.y = 0.0
+	var mag := clampf(input_vec.length(), 0.0, 1.0)
 	if move_dir.length() > 0.001:
-		move_dir = move_dir.normalized()
+		move_dir = move_dir.normalized() * mag
 
-	var wants_pounce := _queued_pounce
-	var wants_sense := _queued_sense
+	var wants_pounce := _queued_pounce or Input.is_action_just_pressed(&"pounce") or (touch_controls != null and touch_controls.visible and touch_controls.consume_pounce())
+	var wants_sense := _queued_sense or Input.is_action_just_pressed(&"sound_ping") or (touch_controls != null and touch_controls.visible and touch_controls.consume_ping())
 	_queued_pounce = false
 	_queued_sense = false
 	var pounce_aim := camera_rig.get_look_direction()

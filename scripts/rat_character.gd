@@ -24,6 +24,7 @@ var is_chewing: bool = false
 
 var exit_vent: ExitVent = null
 var camera_rig: ThirdPersonCamera
+var touch_controls: TouchControls = null
 
 var _squeeze_toggled: bool = false
 var _stamina_regen_wait: float = 0.0
@@ -124,28 +125,28 @@ func has_low_ceiling() -> bool:
 	return not space.intersect_shape(query, 1).is_empty()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not is_player or not match_active:
-		return
-	if event.is_action_pressed(&"squeeze"):
-		_squeeze_toggled = not _squeeze_toggled
-
-
 func _physics_process(delta: float) -> void:
 	if not match_active:
 		return
 	if not is_player:
 		return
 
-	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	if Input.is_action_just_pressed(&"squeeze") or (touch_controls != null and touch_controls.visible and touch_controls.consume_squeeze()):
+		_squeeze_toggled = not _squeeze_toggled
+
+	var input_vec := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward", 0.18)
+	if touch_controls != null and touch_controls.visible and touch_controls.move_vec.length() > 0.01:
+		input_vec = touch_controls.move_vec
+
 	var basis := camera_rig.get_planar_basis()
 	var move_dir := (basis * Vector3(input_vec.x, 0.0, input_vec.y))
 	move_dir.y = 0.0
+	var mag := clampf(input_vec.length(), 0.0, 1.0)
 	if move_dir.length() > 0.001:
-		move_dir = move_dir.normalized()
+		move_dir = move_dir.normalized() * mag
 
-	var wants_sprint := Input.is_action_pressed(&"sprint")
-	var wants_chew := Input.is_action_pressed(&"interact")
+	var wants_sprint := Input.is_action_pressed(&"sprint") or (touch_controls != null and touch_controls.visible and touch_controls.sprint_held)
+	var wants_chew := Input.is_action_pressed(&"interact") or (touch_controls != null and touch_controls.visible and touch_controls.chew_held)
 
 	# Auto-stand when sprinting if ceiling is clear
 	if wants_sprint and _squeeze_toggled and not has_low_ceiling():
