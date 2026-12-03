@@ -832,11 +832,14 @@ func _build_menu() -> void:
 	top_opts.add_theme_constant_override("separation", 14)
 	vb.add_child(top_opts)
 
+	var is_android := _is_android_device()
+
 	_mode_btn = Button.new()
 	_mode_btn.text = "1 Player (vs Computer)"
 	_mode_btn.custom_minimum_size = Vector2(280, 44)
 	_style_button(_mode_btn, Color(0.24, 0.52, 0.88), Color(0.58, 0.86, 1.0), 17)
 	_mode_btn.pressed.connect(func() -> void: mode_toggled.emit())
+	_mode_btn.visible = not is_android
 	top_opts.add_child(_mode_btn)
 
 	var pvp_btn := Button.new()
@@ -851,6 +854,7 @@ func _build_menu() -> void:
 	_touch_menu_btn.custom_minimum_size = Vector2(220, 44)
 	_style_button(_touch_menu_btn, Color(0.46, 0.36, 0.74), Color(0.76, 0.66, 1.0), 16)
 	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
+	_touch_menu_btn.visible = not is_android
 	top_opts.add_child(_touch_menu_btn)
 
 	# Audio Settings Row
@@ -1110,7 +1114,12 @@ func _build_pvp_lobby() -> void:
 	update_pvp_discovered_rooms([])
 
 
+func _is_android_device() -> bool:
+	return OS.has_feature("android")
+
+
 func _build_pause_menu() -> void:
+	var is_android := _is_android_device()
 	_pause_root = Control.new()
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.visible = false
@@ -1126,8 +1135,9 @@ func _build_pause_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.add_child(center)
 
-	var card := _make_panel(Vector2(410, 430), Color(0.11, 0.14, 0.28, 0.95), Color(1.0, 0.84, 0.34))
-	card.custom_minimum_size = Vector2(410, 430)
+	var card_height := 380.0 if is_android else 430.0
+	var card := _make_panel(Vector2(410, card_height), Color(0.11, 0.14, 0.28, 0.95), Color(1.0, 0.84, 0.34))
+	card.custom_minimum_size = Vector2(410, card_height)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -1161,6 +1171,7 @@ func _build_pause_menu() -> void:
 	_touch_pause_btn.custom_minimum_size = Vector2(270, 44)
 	_style_button(_touch_pause_btn, Color(0.46, 0.36, 0.74), Color(0.76, 0.66, 1.0), 16)
 	_touch_pause_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
+	_touch_pause_btn.visible = not is_android
 	vb.add_child(_touch_pause_btn)
 
 	var pause_audio_row := HBoxContainer.new()

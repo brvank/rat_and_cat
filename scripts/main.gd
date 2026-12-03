@@ -847,6 +847,10 @@ func _on_map_selected(map_id: String) -> void:
 
 
 func _on_mode_toggled() -> void:
+	if OS.has_feature("android"):
+		_is_coop = false
+		_hud.set_coop_mode(false)
+		return
 	_sfx.play("ui_click")
 	_is_coop = not _is_coop
 	_hud.set_coop_mode(_is_coop)
@@ -880,6 +884,10 @@ func _on_menu_requested() -> void:
 
 
 func _on_touch_mode_cycled() -> void:
+	if OS.has_feature("android"):
+		_touch_mode = "auto"
+		_hud.set_touch_mode_label(_touch_mode)
+		return
 	_sfx.play("ui_click")
 	match _touch_mode:
 		"auto":
