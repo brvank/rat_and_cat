@@ -277,7 +277,7 @@ func show_playing(role: String, touch_active: bool = false, is_coop: bool = fals
 	elif role == "rat":
 		_role_label.text = "ROLE: RAT"
 		_role_label.modulate = Color(0.45, 0.85, 1.0)
-		_objective_label.text = "Survive to 01:00 or Chew Vent [E / X], then escape!"
+		_objective_label.text = "Survive to 00:08 or Chew Vent [E / X], then escape!"
 		_primary_bar_label.text = "Adrenaline Stamina [Shift / LB]"
 		_secondary_bar_label.text = "Noise Level"
 	else:
@@ -384,9 +384,9 @@ func update_timer(time_left: float, open_count: int, total_vents: int, best_chew
 	var mins := secs / 60
 	var rem := secs % 60
 	_timer_label.text = "%02d:%02d" % [mins, rem]
-	if time_left <= 30.0:
+	if time_left <= 8.0:
 		_timer_label.modulate = Color(1.0, 0.35, 0.30)
-	elif time_left <= 60.0:
+	elif time_left <= 20.0:
 		_timer_label.modulate = Color(1.0, 0.78, 0.25)
 	else:
 		_timer_label.modulate = Color.WHITE
@@ -401,7 +401,7 @@ func update_timer(time_left: float, open_count: int, total_vents: int, best_chew
 		_exit_label.text = "%d EXITS LOCKED — Vent Chewed: %d%%" % [total_vents, int(roundf(best_chew_ratio * 100.0))]
 		_exit_label.modulate = Color(1.0, 0.72, 0.28)
 	else:
-		_exit_label.text = "%d EXITS LOCKED — Opens at 01:00 (or Chew Vent)" % total_vents
+		_exit_label.text = "%d EXITS LOCKED — Opens at 00:08 (or Chew Vent)" % total_vents
 		_exit_label.modulate = Color(0.86, 0.86, 0.90)
 
 
@@ -521,7 +521,7 @@ func _build_hud() -> void:
 	top_panel.add_child(top_vb)
 
 	_timer_label = Label.new()
-	_timer_label.text = "02:30"
+	_timer_label.text = "01:00"
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_timer_label.add_theme_font_size_override("font_size", 30)
 	top_vb.add_child(_timer_label)

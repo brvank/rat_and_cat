@@ -3,8 +3,8 @@ extends Node3D
 
 enum GameState { MENU, PLAYING, PAUSED, MATCH_END }
 
-const ROUND_DURATION := 150.0 # 2:30 match length
-const EXIT_AUTO_UNLOCK_TIME := 60.0 # Final 60s unlocks exit automatically
+const ROUND_DURATION := 60.0 # 1:00 match length
+const EXIT_AUTO_UNLOCK_TIME := 8.0 # Final 8s (after 52s elapsed) unlocks exit automatically
 
 var _state: GameState = GameState.MENU
 var _player_role: String = "rat"
@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 	var is_authority := (not _is_pvp) or _lan.is_host
 	if is_authority:
 		_time_left = maxf(_time_left - delta, 0.0)
-		# Auto-unlock all exits in the final 60 seconds
+		# Auto-unlock all exits after 52s elapsed (final 8 seconds)
 		if _time_left <= EXIT_AUTO_UNLOCK_TIME:
 			for v in _map.exit_vents:
 				if v != null and not v.is_open:
@@ -716,7 +716,7 @@ func _apply_vent_unlocked_local(by_chewing: bool) -> void:
 	if by_chewing:
 		_hud.show_toast("VENT CHEWED OPEN! EXIT IS ACTIVE!", Color(0.35, 0.96, 0.48), 3.0)
 	else:
-		_hud.show_toast("FINAL 60s — EXIT VENT UNLOCKED!", Color(0.35, 0.96, 0.48), 3.0)
+		_hud.show_toast("FINAL %ds — EXIT VENT UNLOCKED!" % int(EXIT_AUTO_UNLOCK_TIME), Color(0.35, 0.96, 0.48), 3.0)
 
 
 func _on_rat_escaped() -> void:
