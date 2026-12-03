@@ -1,0 +1,475 @@
+[gd_scene load_steps=40 format=3]
+
+[ext_resource type="Script" path="res://scripts/cat_character.gd" id="1_cat_character"]
+[ext_resource type="Script" path="res://scripts/character_animator.gd" id="2_character_animator"]
+[ext_resource type="Script" path="res://scripts/third_person_camera.gd" id="3_third_person_camera"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_cat_col_1"]
+radius = 0.54
+height = 1.16
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_fur_2"]
+albedo_color = Color(0.86, 0.45, 0.16, 1)
+roughness = 0.68
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_strp_3"]
+albedo_color = Color(0.33, 0.17, 0.07, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_blly_4"]
+albedo_color = Color(0.95, 0.85, 0.71, 1)
+roughness = 0.74
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_colr_5"]
+albedo_color = Color(0.86, 0.14, 0.2, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_bell_6"]
+albedo_color = Color(0.96, 0.8, 0.26, 1)
+metallic = 0.88
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_eye_7"]
+albedo_color = Color(0.75, 0.98, 0.25, 1)
+roughness = 0.2
+emission_enabled = true
+emission = Color(0.65, 0.95, 0.15, 1)
+emission_energy_multiplier = 1.65
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_pup_8"]
+albedo_color = Color(0.04, 0.04, 0.05, 1)
+roughness = 0.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_earp_9"]
+albedo_color = Color(0.92, 0.64, 0.68, 1)
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_nose_10"]
+albedo_color = Color(0.26, 0.12, 0.14, 1)
+roughness = 0.25
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cat_whsk_11"]
+albedo_color = Color(0.95, 0.94, 0.92, 1)
+roughness = 0.4
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_ctcap_12"]
+radius = 0.24
+height = 1.02
+radial_segments = 24
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_chip_13"]
+radius = 0.25
+height = 0.48
+radial_segments = 24
+rings = 12
+
+[sub_resource type="SphereMesh" id="SphereMesh_cbelly_14"]
+radius = 0.2
+height = 0.36
+radial_segments = 20
+rings = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cstrp_15"]
+top_radius = 0.246
+bottom_radius = 0.246
+height = 0.075
+radial_segments = 24
+
+[sub_resource type="SphereMesh" id="SphereMesh_cchest_16"]
+radius = 0.22
+height = 0.44
+radial_segments = 22
+rings = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cshin_17"]
+top_radius = 0.08
+bottom_radius = 0.064
+height = 0.28
+radial_segments = 16
+
+[sub_resource type="SphereMesh" id="SphereMesh_cpaw_18"]
+radius = 0.078
+height = 0.11
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="SphereMesh_cth0_19"]
+radius = 0.1
+height = 0.26
+radial_segments = 18
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_cth2_20"]
+radius = 0.115
+height = 0.26
+radial_segments = 18
+rings = 10
+
+[sub_resource type="TorusMesh" id="TorusMesh_ccolr_21"]
+inner_radius = 0.19
+outer_radius = 0.255
+rings = 24
+ring_segments = 12
+
+[sub_resource type="SphereMesh" id="SphereMesh_cbell_22"]
+radius = 0.055
+height = 0.11
+radial_segments = 16
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_chead_23"]
+radius = 0.27
+height = 0.5
+radial_segments = 28
+rings = 16
+
+[sub_resource type="SphereMesh" id="SphereMesh_cchin_24"]
+radius = 0.085
+height = 0.12
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="SphereMesh_cnose_25"]
+radius = 0.044
+height = 0.075
+radial_segments = 16
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_cmuz_26"]
+radius = 0.088
+height = 0.14
+radial_segments = 18
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_ctuft_27"]
+radius = 0.115
+height = 0.18
+radial_segments = 18
+rings = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cearo_28"]
+top_radius = 0.014
+bottom_radius = 0.118
+height = 0.25
+radial_segments = 18
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ceari_29"]
+top_radius = 0.008
+bottom_radius = 0.075
+height = 0.18
+radial_segments = 14
+
+[sub_resource type="SphereMesh" id="SphereMesh_ceye_30"]
+radius = 0.052
+height = 0.095
+radial_segments = 18
+rings = 10
+
+[sub_resource type="SphereMesh" id="SphereMesh_cpup_31"]
+radius = 0.028
+height = 0.078
+radial_segments = 12
+rings = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cwhsk_32"]
+top_radius = 0.003
+bottom_radius = 0.005
+height = 0.24
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ct0_33"]
+top_radius = 0.06192
+bottom_radius = 0.072
+height = 0.22
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ct1_34"]
+top_radius = 0.05332
+bottom_radius = 0.062
+height = 0.22
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ct2_35"]
+top_radius = 0.04472
+bottom_radius = 0.052
+height = 0.22
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ct3_36"]
+top_radius = 0.03612
+bottom_radius = 0.042
+height = 0.22
+radial_segments = 16
+
+[node name="Cat" type="CharacterBody3D" groups=["cat"]]
+collision_layer = 4
+collision_mask = 3
+floor_max_angle = 0.872665
+floor_snap_length = 0.25
+script = ExtResource("1_cat_character")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape3D_cat_col_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.58, 0)
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="BodyPose" type="Node3D" parent="VisualRoot"]
+
+[node name="Torso" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, 0.08)
+
+[node name="TorsoCapsule" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("CapsuleMesh_ctcap_12")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1.12, 0, 0, 0, 0, -0.92, 0, 1, 0, 0, 0, 0)
+
+[node name="Hip" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("SphereMesh_chip_13")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1.06, 0, 0, 0, 0.94, 0, 0, 0, 1.12, 0, 0.01, 0.22)
+
+[node name="Belly" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("SphereMesh_cbelly_14")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(0.95, 0, 0, 0, 0.65, 0, 0, 0, 1.85, 0, -0.09, -0.02)
+
+[node name="Stripe0" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("CylinderMesh_cstrp_15")
+material_override = SubResource("StandardMaterial3D_cat_strp_3")
+transform = Transform3D(1.08, 0, 0, 0, 0, -0.94, 0, 1, 0, 0, 0.04, -0.14)
+
+[node name="Stripe1" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("CylinderMesh_cstrp_15")
+material_override = SubResource("StandardMaterial3D_cat_strp_3")
+transform = Transform3D(1.08, 0, 0, 0, 0, -0.94, 0, 1, 0, 0, 0.04, 0.08)
+
+[node name="Stripe2" type="MeshInstance3D" parent="VisualRoot/BodyPose/Torso"]
+mesh = SubResource("CylinderMesh_cstrp_15")
+material_override = SubResource("StandardMaterial3D_cat_strp_3")
+transform = Transform3D(1.08, 0, 0, 0, 0, -0.94, 0, 1, 0, 0, 0.04, 0.28)
+
+[node name="ChestRuff" type="MeshInstance3D" parent="VisualRoot/BodyPose"]
+mesh = SubResource("SphereMesh_cchest_16")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 1.05, 0, 0, 0, 0.95, 0, 0.49, -0.34)
+
+[node name="Leg0" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.2, -0.26)
+
+[node name="Thigh" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg0"]
+mesh = SubResource("SphereMesh_cth0_19")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+
+[node name="Shin" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg0"]
+mesh = SubResource("CylinderMesh_cshin_17")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="Paw" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg0"]
+mesh = SubResource("SphereMesh_cpaw_18")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 0.65, 0, 0, 0, 1.32, 0, -0.155, -0.03)
+
+[node name="Leg1" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.2, -0.26)
+
+[node name="Thigh" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg1"]
+mesh = SubResource("SphereMesh_cth0_19")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+
+[node name="Shin" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg1"]
+mesh = SubResource("CylinderMesh_cshin_17")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="Paw" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg1"]
+mesh = SubResource("SphereMesh_cpaw_18")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 0.65, 0, 0, 0, 1.32, 0, -0.155, -0.03)
+
+[node name="Leg2" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.2, 0.4)
+
+[node name="Thigh" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg2"]
+mesh = SubResource("SphereMesh_cth2_20")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0.02)
+
+[node name="Shin" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg2"]
+mesh = SubResource("CylinderMesh_cshin_17")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="Paw" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg2"]
+mesh = SubResource("SphereMesh_cpaw_18")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 0.65, 0, 0, 0, 1.32, 0, -0.155, -0.03)
+
+[node name="Leg3" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.2, 0.4)
+
+[node name="Thigh" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg3"]
+mesh = SubResource("SphereMesh_cth2_20")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0.02)
+
+[node name="Shin" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg3"]
+mesh = SubResource("CylinderMesh_cshin_17")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="Paw" type="MeshInstance3D" parent="VisualRoot/BodyPose/Leg3"]
+mesh = SubResource("SphereMesh_cpaw_18")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 0.65, 0, 0, 0, 1.32, 0, -0.155, -0.03)
+
+[node name="Collar" type="MeshInstance3D" parent="VisualRoot/BodyPose"]
+mesh = SubResource("TorusMesh_ccolr_21")
+material_override = SubResource("StandardMaterial3D_cat_colr_5")
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, 0, 0.67, -0.37)
+
+[node name="Bell" type="MeshInstance3D" parent="VisualRoot/BodyPose"]
+mesh = SubResource("SphereMesh_cbell_22")
+material_override = SubResource("StandardMaterial3D_cat_bell_6")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, -0.52)
+
+[node name="Head" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -0.48)
+
+[node name="Cranium" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_chead_23")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1.06, 0, 0, 0, 0.96, 0, 0, 0, 1.02, 0, 0, 0)
+
+[node name="Chin" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cchin_24")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.13, -0.2)
+
+[node name="Nose" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cnose_25")
+material_override = SubResource("StandardMaterial3D_cat_nose_10")
+transform = Transform3D(1.15, 0, 0, 0, 0.85, 0, 0, 0, 0.85, 0, -0.028, -0.278)
+
+[node name="MuzzleL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cmuz_26")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.068, -0.068, -0.225)
+
+[node name="CheekTuftL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_ctuft_27")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1.1, 0, 0, 0, 0.78, 0, 0, 0, 0.85, -0.17, -0.05, -0.04)
+
+[node name="EarOuterL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cearo_28")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(0.983844, -0.17903, 0, 0.17903, 0.983844, 0, 0, 0, 0.72, -0.165, 0.275, 0.02)
+
+[node name="EarInnerL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_ceari_29")
+material_override = SubResource("StandardMaterial3D_cat_earp_9")
+transform = Transform3D(0.983844, -0.17903, 0, 0.17903, 0.983844, 0, 0, 0, 0.45, -0.162, 0.258, -0.015)
+
+[node name="EyeL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_ceye_30")
+material_override = SubResource("StandardMaterial3D_cat_eye_7")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.65, -0.115, 0.045, -0.228)
+
+[node name="PupilL" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cpup_31")
+material_override = SubResource("StandardMaterial3D_cat_pup_8")
+transform = Transform3D(0.45, 0, 0, 0, 1, 0, 0, 0, 0.5, -0.117, 0.045, -0.256)
+
+[node name="WhiskerL0" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(0.13618, 0.966349, -0.21823, -0.990216, 0.139543, 0, 0.030452, 0.216094, 0.975897, -0.16, -0.09, -0.225)
+
+[node name="WhiskerL1" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(0, 0.975897, -0.21823, -1, 0, 0, 0, 0.21823, 0.975897, -0.16, -0.068, -0.225)
+
+[node name="WhiskerL2" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(-0.13618, 0.966349, -0.21823, -0.990216, -0.139543, 0, -0.030452, 0.216094, 0.975897, -0.16, -0.046, -0.225)
+
+[node name="MuzzleR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cmuz_26")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.068, -0.068, -0.225)
+
+[node name="CheekTuftR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_ctuft_27")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1.1, 0, 0, 0, 0.78, 0, 0, 0, 0.85, 0.17, -0.05, -0.04)
+
+[node name="EarOuterR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cearo_28")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(0.983844, 0.17903, 0, -0.17903, 0.983844, 0, 0, 0, 0.72, 0.165, 0.275, 0.02)
+
+[node name="EarInnerR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_ceari_29")
+material_override = SubResource("StandardMaterial3D_cat_earp_9")
+transform = Transform3D(0.983844, 0.17903, 0, -0.17903, 0.983844, 0, 0, 0, 0.45, 0.162, 0.258, -0.015)
+
+[node name="EyeR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_ceye_30")
+material_override = SubResource("StandardMaterial3D_cat_eye_7")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.65, 0.115, 0.045, -0.228)
+
+[node name="PupilR" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("SphereMesh_cpup_31")
+material_override = SubResource("StandardMaterial3D_cat_pup_8")
+transform = Transform3D(0.45, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.117, 0.045, -0.256)
+
+[node name="WhiskerR0" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(0.13618, -0.966349, 0.21823, 0.990216, 0.139543, 0, -0.030452, 0.216094, 0.975897, 0.16, -0.09, -0.225)
+
+[node name="WhiskerR1" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(0, -0.975897, 0.21823, 1, 0, 0, 0, 0.21823, 0.975897, 0.16, -0.068, -0.225)
+
+[node name="WhiskerR2" type="MeshInstance3D" parent="VisualRoot/BodyPose/Head"]
+mesh = SubResource("CylinderMesh_cwhsk_32")
+material_override = SubResource("StandardMaterial3D_cat_whsk_11")
+transform = Transform3D(-0.13618, -0.966349, 0.21823, 0.990216, -0.139543, 0, 0.030452, 0.216094, 0.975897, 0.16, -0.046, -0.225)
+
+[node name="Tail" type="Node3D" parent="VisualRoot/BodyPose"]
+transform = Transform3D(1, 0, 0, 0, 0.829038, 0.559193, 0, -0.559193, 0.829038, 0, 0.58, 0.5)
+
+[node name="Seg0" type="MeshInstance3D" parent="VisualRoot/BodyPose/Tail"]
+mesh = SubResource("CylinderMesh_ct0_33")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Seg1" type="MeshInstance3D" parent="VisualRoot/BodyPose/Tail"]
+mesh = SubResource("CylinderMesh_ct1_34")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 0.983844, 0.17903, 0, -0.17903, 0.983844, 0, 0.282011, -0.03312)
+
+[node name="Seg2" type="MeshInstance3D" parent="VisualRoot/BodyPose/Tail"]
+mesh = SubResource("CylinderMesh_ct2_35")
+material_override = SubResource("StandardMaterial3D_cat_fur_2")
+transform = Transform3D(1, 0, 0, 0, 0.935897, 0.352274, 0, -0.352274, 0.935897, 0, 0.455152, -0.098291)
+
+[node name="Seg3" type="MeshInstance3D" parent="VisualRoot/BodyPose/Tail"]
+mesh = SubResource("CylinderMesh_ct3_36")
+material_override = SubResource("StandardMaterial3D_cat_blly_4")
+transform = Transform3D(1, 0, 0, 0, 0.857709, 0.514136, 0, -0.514136, 0.857709, 0, 0.613828, -0.193406)
+
+[node name="CharacterAnimator" type="Node" parent="."]
+script = ExtResource("2_character_animator")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("3_third_person_camera")

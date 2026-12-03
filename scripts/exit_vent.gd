@@ -1,6 +1,8 @@
 class_name ExitVent
 extends Node3D
 
+const ProceduralMaterials := preload("res://scripts/procedural_materials.gd")
+
 signal vent_unlocked(by_chewing: bool)
 signal rat_escaped
 signal chew_noise_emitted(world_pos: Vector3, radius: float)
@@ -23,8 +25,29 @@ var _chew_area: Area3D
 
 
 func _ready() -> void:
-	_build_visuals()
-	_build_areas()
+	if has_node("VentCover") and has_node("Portal"):
+		_cover_node = $VentCover as Node3D
+		var portal := $Portal as MeshInstance3D
+		if portal.material_override is StandardMaterial3D:
+			_portal_mat = (portal.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+		else:
+			_portal_mat = StandardMaterial3D.new()
+			_portal_mat.emission_enabled = true
+			_portal_mat.emission_energy_multiplier = 2.4
+		portal.material_override = _portal_mat
+		_beacon_light = get_node_or_null("BeaconLight") as OmniLight3D
+		_chew_area = get_node_or_null("ChewArea") as Area3D
+		_escape_area = get_node_or_null("EscapeArea") as Area3D
+		if _chew_area != null:
+			if not _chew_area.body_entered.is_connected(_on_chew_body_entered):
+				_chew_area.body_entered.connect(_on_chew_body_entered)
+			if not _chew_area.body_exited.is_connected(_on_chew_body_exited):
+				_chew_area.body_exited.connect(_on_chew_body_exited)
+		if _escape_area != null and not _escape_area.body_entered.is_connected(_on_escape_body_entered):
+			_escape_area.body_entered.connect(_on_escape_body_entered)
+	else:
+		_build_visuals()
+		_build_areas()
 	_update_visual_state()
 
 
@@ -97,60 +120,94 @@ func apply_network_state(chew_ratio: float, open_state: bool) -> void:
 
 
 func _build_visuals() -> void:
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.22, 0.25, 0.29)
-	frame_mat.metallic = 0.45
-	frame_mat.roughness = 0.4
+	var frame_mat := ProceduralMaterials.make_metal_mat("vent_frame", Color(0.24, 0.27, 0.32), Color(0.18, 0.21, 0.26), 0.34, 0.65)
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.46, 0.50, 0.56)
+	trim_mat.metallic = 0.78
+	trim_mat.roughness = 0.28
 
-	# Outer frame bars (vent faces -X toward the kitchen interior)
-	_add_box("TopBar", Vector3(0.24, 0.14, 1.85), Vector3(0.0, 1.25, 0.0), frame_mat)
-	_add_box("LeftBar", Vector3(0.24, 1.30, 0.14), Vector3(0.0, 0.65, -0.86), frame_mat)
-	_add_box("RightBar", Vector3(0.24, 1.30, 0.14), Vector3(0.0, 0.65, 0.86), frame_mat)
+	# Outer beveled frame bars & sill (vent faces -X toward the room interior)
+	_add_box("TopBar", Vector3(0.28, 0.16, 1.94), Vector3(0.0, 1.26, 0.0), frame_mat)
+	_add_box("TopHood", Vector3(0.36, 0.08, 1.98), Vector3(-0.08, 1.36, 0.0), trim_mat)
+	_add_box("BottomSill", Vector3(0.26, 0.06, 1.92), Vector3(-0.02, 0.03, 0.0), frame_mat)
+	_add_box("LeftBar", Vector3(0.28, 1.34, 0.16), Vector3(0.0, 0.67, -0.89), frame_mat)
+	_add_box("RightBar", Vector3(0.28, 1.34, 0.16), Vector3(0.0, 0.67, 0.89), frame_mat)
 
-	# Glowing portal inside vent
+	# Corner rivets/bolts
+	for ry in [0.16, 1.20]:
+		for rz in [-0.89, 0.89]:
+			var bolt := MeshInstance3D.new()
+			var bc := CylinderMesh.new()
+			bc.top_radius = 0.028
+			bc.bottom_radius = 0.028
+			bc.height = 0.05
+			bc.radial_segments = 10
+			bolt.mesh = bc
+			bolt.rotation.z = PI * 0.5
+			bolt.position = Vector3(-0.145, ry, rz)
+			bolt.material_override = trim_mat
+			add_child(bolt)
+
+	# Glowing portal inside vent + recessed duct tunnel ring
 	var portal := MeshInstance3D.new()
 	var portal_box := BoxMesh.new()
-	portal_box.size = Vector3(0.08, 1.16, 1.56)
+	portal_box.size = Vector3(0.08, 1.16, 1.62)
 	portal.mesh = portal_box
-	portal.position = Vector3(0.06, 0.60, 0.0)
+	portal.position = Vector3(0.06, 0.62, 0.0)
 	_portal_mat = StandardMaterial3D.new()
 	_portal_mat.emission_enabled = true
-	_portal_mat.emission_energy_multiplier = 2.2
+	_portal_mat.emission_energy_multiplier = 2.4
 	portal.material_override = _portal_mat
 	add_child(portal)
 
-	# Chewable vent grate cover
+	# Chewable vent grate cover (cylindrical jail/cage bars + cross brace)
 	_cover_node = Node3D.new()
 	_cover_node.name = "VentCover"
 	add_child(_cover_node)
 
-	var grate_mat := StandardMaterial3D.new()
-	grate_mat.albedo_color = Color(0.55, 0.34, 0.18)
-	grate_mat.roughness = 0.55
+	var grate_mat := ProceduralMaterials.make_metal_mat("vent_grate", Color(0.56, 0.36, 0.20), Color(0.42, 0.26, 0.14), 0.44, 0.45)
 
 	for i in 4:
 		var slat := MeshInstance3D.new()
-		var slat_box := BoxMesh.new()
-		slat_box.size = Vector3(0.08, 0.14, 1.56)
-		slat.mesh = slat_box
-		slat.position = Vector3(-0.08, 0.20 + float(i) * 0.28, 0.0)
+		var scyl := CylinderMesh.new()
+		scyl.top_radius = 0.028
+		scyl.bottom_radius = 0.028
+		scyl.height = 1.62
+		scyl.radial_segments = 12
+		slat.mesh = scyl
+		slat.rotation.x = PI * 0.5
+		slat.position = Vector3(-0.08, 0.22 + float(i) * 0.28, 0.0)
 		slat.material_override = grate_mat
 		_cover_node.add_child(slat)
 
-	for j in 3:
+	for j in 5:
 		var vbar := MeshInstance3D.new()
-		var v_box := BoxMesh.new()
-		v_box.size = Vector3(0.10, 1.15, 0.10)
-		vbar.mesh = v_box
-		vbar.position = Vector3(-0.08, 0.60, -0.45 + float(j) * 0.45)
+		var vcyl := CylinderMesh.new()
+		vcyl.top_radius = 0.032
+		vcyl.bottom_radius = 0.032
+		vcyl.height = 1.18
+		vcyl.radial_segments = 12
+		vbar.mesh = vcyl
+		vbar.position = Vector3(-0.08, 0.62, -0.60 + float(j) * 0.30)
 		vbar.material_override = grate_mat
 		_cover_node.add_child(vbar)
 
-	# Overhead exit beacon light so both roles can orient toward the exit
+	# Beacon housing + overhead exit beacon light
+	var lamp_hood := MeshInstance3D.new()
+	var lc := CylinderMesh.new()
+	lc.top_radius = 0.08
+	lc.bottom_radius = 0.16
+	lc.height = 0.12
+	lc.radial_segments = 16
+	lamp_hood.mesh = lc
+	lamp_hood.position = Vector3(-0.18, 1.48, 0.0)
+	lamp_hood.material_override = trim_mat
+	add_child(lamp_hood)
+
 	_beacon_light = OmniLight3D.new()
-	_beacon_light.position = Vector3(-0.8, 1.8, 0.0)
-	_beacon_light.omni_range = 6.0
-	_beacon_light.light_energy = 1.6
+	_beacon_light.position = Vector3(-0.85, 1.85, 0.0)
+	_beacon_light.omni_range = 7.5
+	_beacon_light.light_energy = 1.8
 	add_child(_beacon_light)
 
 

@@ -1,0 +1,1836 @@
+[gd_scene load_steps=121 format=3]
+
+[ext_resource type="Script" path="res://scripts/map_builder.gd" id="1_map_builder"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ExitVent.tscn" id="2_exitvent"]
+[ext_resource type="PackedScene" path="res://scenes/objects/BouncePad.tscn" id="3_bouncepad"]
+[ext_resource type="PackedScene" path="res://scenes/objects/SeesawBridge.tscn" id="4_seesawbridge"]
+[ext_resource type="Script" path="res://scripts/climbable_surface.gd" id="5_climbable_surface"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ClutterCup.tscn" id="6_cluttercup"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ClutterMarble.tscn" id="7_cluttermarble"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ClutterUtensil.tscn" id="8_clutterutensil"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ClutterBook.tscn" id="9_clutterbook"]
+[ext_resource type="PackedScene" path="res://scenes/objects/ClutterBall.tscn" id="10_clutterball"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_skymat_1"]
+sky_top_color = Color(0.05, 0.08, 0.16, 1)
+sky_horizon_color = Color(0.16, 0.22, 0.38, 1)
+ground_bottom_color = Color(0.06, 0.084, 0.144, 1)
+ground_horizon_color = Color(0.16, 0.22, 0.38, 1)
+
+[sub_resource type="Sky" id="Sky_sky_2"]
+sky_material = SubResource("ProceduralSkyMaterial_skymat_1")
+
+[sub_resource type="Environment" id="Environment_env_3"]
+background_mode = 2
+sky = SubResource("Sky_sky_2")
+ambient_light_source = 2
+ambient_light_color = Color(0.36, 0.42, 0.62, 1)
+ambient_light_energy = 0.76
+tonemap_mode = 2
+tonemap_exposure = 1.05
+glow_enabled = true
+glow_intensity = 0.48
+glow_bloom = 0.22
+fog_enabled = true
+fog_light_color = Color(0.1, 0.14, 0.24, 1)
+fog_density = 0.008
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rpar_4"]
+noise_type = 1
+seed = 355143111
+frequency = 0.09
+fractal_type = 1
+fractal_octaves = 3
+
+[sub_resource type="Gradient" id="Gradient_rpar_5"]
+colors = PackedColorArray(0.44, 0.46, 0.5, 1, 0.36, 0.38, 0.42, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rpar_6"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_rpar_5")
+noise = SubResource("FastNoiseLite_rpar_4")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rpar_7"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 2.4
+noise = SubResource("FastNoiseLite_rpar_4")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rpar_8"]
+albedo_texture = SubResource("NoiseTexture2D_rpar_6")
+metallic = 0.04
+roughness = 0.78
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_rpar_7")
+uv1_triplanar = true
+uv1_scale = Vector3(0.45, 0.45, 0.45)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rfloor_9"]
+albedo_color = Color(0.28, 0.31, 0.36, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_Floor_10"]
+size = Vector3(42.4, 0.4, 36.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_Floor_11"]
+size = Vector3(42.4, 0.4, 36.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_WallNorth_12"]
+size = Vector3(43.2, 3.2, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WallNorth_13"]
+size = Vector3(43.2, 3.2, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_WallWest_14"]
+size = Vector3(0.6, 3.2, 36)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WallWest_15"]
+size = Vector3(0.6, 3.2, 36)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_BarrierN_16"]
+size = Vector3(43.2, 6, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_BarrierW_17"]
+size = Vector3(0.6, 6, 36)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rhvac_18"]
+noise_type = 1
+seed = 1915984692
+frequency = 0.09
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="Gradient" id="Gradient_rhvac_19"]
+colors = PackedColorArray(0.58, 0.62, 0.67, 1, 0.46, 0.5, 0.56, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rhvac_20"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_rhvac_19")
+noise = SubResource("FastNoiseLite_rhvac_18")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rhvac_21"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 1.4
+noise = SubResource("FastNoiseLite_rhvac_18")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rhvac_22"]
+albedo_texture = SubResource("NoiseTexture2D_rhvac_20")
+metallic = 0.62
+roughness = 0.34
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_rhvac_21")
+uv1_triplanar = true
+uv1_scale = Vector3(1.6, 0.35, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rdeck_23"]
+albedo_color = Color(0.45, 0.31, 0.2, 1)
+roughness = 0.62
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rsteel_24"]
+noise_type = 1
+seed = 1231255459
+frequency = 0.09
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="Gradient" id="Gradient_rsteel_25"]
+colors = PackedColorArray(0.24, 0.26, 0.3, 1, 0.18, 0.2, 0.24, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rsteel_26"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_rsteel_25")
+noise = SubResource("FastNoiseLite_rsteel_24")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rsteel_27"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 1.4
+noise = SubResource("FastNoiseLite_rsteel_24")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rsteel_28"]
+albedo_texture = SubResource("NoiseTexture2D_rsteel_26")
+metallic = 0.68
+roughness = 0.4
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_rsteel_27")
+uv1_triplanar = true
+uv1_scale = Vector3(1.6, 0.35, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rtank_29"]
+albedo_color = Color(0.31, 0.48, 0.62, 1)
+roughness = 0.55
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rawn_30"]
+noise_type = 1
+seed = 523248664
+frequency = 0.16
+fractal_type = 1
+fractal_octaves = 3
+
+[sub_resource type="Gradient" id="Gradient_rawn_31"]
+colors = PackedColorArray(0.84, 0.42, 0.18, 1, 0.72, 0.34, 0.14, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rawn_32"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_rawn_31")
+noise = SubResource("FastNoiseLite_rawn_30")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rawn_33"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 2
+noise = SubResource("FastNoiseLite_rawn_30")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rawn_34"]
+albedo_texture = SubResource("NoiseTexture2D_rawn_32")
+roughness = 0.68
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_rawn_33")
+uv1_triplanar = true
+uv1_scale = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rglass_35"]
+albedo_color = Color(0.32, 0.68, 0.86, 1)
+roughness = 0.25
+emission_enabled = true
+emission = Color(0.32, 0.68, 0.86, 1)
+emission_energy_multiplier = 0.65
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_skyline_36"]
+albedo_color = Color(0.09, 0.12, 0.2, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_skywin_37"]
+albedo_color = Color(1, 0.86, 0.54, 1)
+roughness = 0.25
+emission_enabled = true
+emission = Color(1, 0.86, 0.54, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineTower_38"]
+size = Vector3(10, 26, 10)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineWin_39"]
+size = Vector3(6.5, 1.2, 6.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineTower_40"]
+size = Vector3(11, 32, 11)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineWin_41"]
+size = Vector3(7.15, 1.2, 7.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineTower_42"]
+size = Vector3(9, 22, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineWin_43"]
+size = Vector3(5.85, 1.2, 7.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineTower_44"]
+size = Vector3(12, 28, 10)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineWin_45"]
+size = Vector3(7.8, 1.2, 6.5)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineTower_46"]
+size = Vector3(14, 24, 9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylineWin_47"]
+size = Vector3(9.1, 1.2, 5.85)
+
+[sub_resource type="BoxMesh" id="BoxMesh_WaterTowerDeck_48"]
+size = Vector3(4.8, 0.24, 4.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WaterTowerDeck_49"]
+size = Vector3(4.8, 0.24, 4.8)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_WaterTowerDeck_Leg0_50"]
+top_radius = 0.17
+bottom_radius = 0.17
+height = 2.61
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_WaterTowerDeck_Leg0_51"]
+radius = 0.17
+height = 2.61
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_WaterTank_52"]
+top_radius = 1.65
+bottom_radius = 1.65
+height = 2.4
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_WaterTank_53"]
+radius = 1.65
+height = 2.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_TankRoof_54"]
+top_radius = 0.18
+bottom_radius = 1.85
+height = 0.85
+radial_segments = 24
+
+[sub_resource type="BoxMesh" id="BoxMesh_PumpBox_55"]
+size = Vector3(2.4, 1.3, 2.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_PumpBox_56"]
+size = Vector3(2.4, 1.3, 2.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_PumpBox_Leg0_57"]
+top_radius = 0.12
+bottom_radius = 0.12
+height = 0.42
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_PumpBox_Leg0_58"]
+radius = 0.12
+height = 0.42
+
+[sub_resource type="BoxMesh" id="BoxMesh_DuctLow_59"]
+size = Vector3(6.4, 1.4, 2.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_DuctLow_60"]
+size = Vector3(6.4, 1.4, 2.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_DuctLow_Leg0_61"]
+top_radius = 0.14
+bottom_radius = 0.14
+height = 0.42
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_DuctLow_Leg0_62"]
+radius = 0.14
+height = 0.42
+
+[sub_resource type="BoxMesh" id="BoxMesh_DuctHigh_63"]
+size = Vector3(6.4, 2.2, 2.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_DuctHigh_64"]
+size = Vector3(6.4, 2.2, 2.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_EastACUnit_65"]
+size = Vector3(2.4, 1.8, 4.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_EastACUnit_66"]
+size = Vector3(2.4, 1.8, 4.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_EastACUnit_Leg0_67"]
+top_radius = 0.13
+bottom_radius = 0.13
+height = 0.42
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_EastACUnit_Leg0_68"]
+radius = 0.13
+height = 0.42
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylightBase_69"]
+size = Vector3(4.4, 0.7, 3.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_SkylightBase_70"]
+size = Vector3(4.4, 0.7, 3.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SkylightGlass_71"]
+size = Vector3(3.6, 0.7, 2.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_SkylightGlass_72"]
+size = Vector3(3.6, 0.7, 2.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_SolarArray_73"]
+size = Vector3(4.2, 2, 2.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_SolarArray_74"]
+size = Vector3(4.2, 2, 2.8)
+
+[sub_resource type="BoxMesh" id="BoxMesh_CommsTower_75"]
+size = Vector3(3.2, 3.2, 2.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_CommsTower_76"]
+size = Vector3(3.2, 3.2, 2.8)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_CommsMast_77"]
+top_radius = 0.06
+bottom_radius = 0.14
+height = 2.6
+radial_segments = 24
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beacon_78"]
+albedo_color = Color(1, 0.22, 0.2, 1)
+roughness = 0.25
+emission_enabled = true
+emission = Color(1, 0.22, 0.2, 1)
+emission_energy_multiplier = 2.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_CommsBeacon_79"]
+radius = 0.16
+height = 0.32
+radial_segments = 20
+rings = 12
+
+[sub_resource type="BoxMesh" id="BoxMesh_MidBridgeStand_80"]
+size = Vector3(2.6, 0.22, 2.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_MidBridgeStand_81"]
+size = Vector3(2.6, 0.22, 2.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_MidBridgeStand_Leg0_82"]
+top_radius = 0.11
+bottom_radius = 0.11
+height = 2.2
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_MidBridgeStand_Leg0_83"]
+radius = 0.11
+height = 2.2
+
+[sub_resource type="BoxMesh" id="BoxMesh_PergolaRoof_84"]
+size = Vector3(6, 0.22, 5.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_PergolaRoof_85"]
+size = Vector3(6, 0.22, 5.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_PergolaPost_86"]
+top_radius = 0.16
+bottom_radius = 0.16
+height = 3
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_PergolaPost_87"]
+radius = 0.16
+height = 3
+
+[sub_resource type="BoxMesh" id="BoxMesh_LoungerA_88"]
+size = Vector3(2.5, 0.22, 1.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_LoungerA_89"]
+size = Vector3(2.5, 0.22, 1.2)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_LoungerA_Leg0_90"]
+top_radius = 0.08
+bottom_radius = 0.08
+height = 0.42
+radial_segments = 28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_LoungerA_Leg0_91"]
+radius = 0.08
+height = 0.42
+
+[sub_resource type="BoxMesh" id="BoxMesh_OverheadCrane_92"]
+size = Vector3(4, 0.22, 2.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_OverheadCrane_93"]
+size = Vector3(4, 0.22, 2.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_DuctLowRamp_94"]
+size = Vector3(1.55, 0.16, 6.108388)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_DuctLowRamp_95"]
+size = Vector3(1.55, 0.16, 6.108388)
+
+[sub_resource type="BoxMesh" id="BoxMesh_DuctStepRamp_96"]
+size = Vector3(1.55, 0.14, 2.720294)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_DuctStepRamp_97"]
+size = Vector3(1.55, 0.14, 2.720294)
+
+[sub_resource type="BoxMesh" id="BoxMesh_PergolaRamp_98"]
+size = Vector3(1.55, 0.16, 6.629035)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_PergolaRamp_99"]
+size = Vector3(1.55, 0.16, 6.629035)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_WaterTowerLadder_rl_100"]
+top_radius = 0.045
+bottom_radius = 0.045
+height = 2.85
+radial_segments = 14
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_WaterTowerLadder_rg_101"]
+top_radius = 0.032
+bottom_radius = 0.032
+height = 0.54
+radial_segments = 12
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WaterTowerLadder_c_102"]
+size = Vector3(0.9, 3.2, 0.9)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_CommsGuyRope_rp_103"]
+top_radius = 0.06
+bottom_radius = 0.06
+height = 3.62
+radial_segments = 16
+
+[sub_resource type="SphereMesh" id="SphereMesh_knot_104"]
+radius = 0.1
+height = 0.18
+radial_segments = 14
+rings = 8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_CommsGuyRope_c_105"]
+size = Vector3(0.85, 3.97, 0.85)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_rod_106"]
+top_radius = 0.06
+bottom_radius = 0.06
+height = 2.6
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_PergolaLights_pl_107"]
+top_radius = 0.22
+bottom_radius = 0.25
+height = 3.21
+radial_segments = 14
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_PergolaLights_c_108"]
+size = Vector3(2.3, 3.56, 0.95)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_SkylightPipe_rl_109"]
+top_radius = 0.045
+bottom_radius = 0.045
+height = 1.4
+radial_segments = 14
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_SkylightPipe_c_110"]
+size = Vector3(0.9, 1.75, 0.9)
+
+[node name="RooftopMap" type="Node3D"]
+script = ExtResource("1_map_builder")
+map_id = "rooftop"
+
+[node name="NavGeometry" type="Node3D" parent="." groups=["kitchen_nav_geo"]]
+
+[node name="DecorRoot" type="Node3D" parent="."]
+
+[node name="PlatformsRoot" type="Node3D" parent="."]
+
+[node name="ExitsRoot" type="Node3D" parent="."]
+
+[node name="ClutterRoot" type="Node3D" parent="."]
+
+[node name="Markers" type="Node3D" parent="."]
+
+[node name="RatSpawns" type="Node3D" parent="Markers"]
+
+[node name="CatPatrols" type="Node3D" parent="Markers"]
+
+[node name="RatCovers" type="Node3D" parent="Markers"]
+
+[node name="NavLinks" type="Node3D" parent="."]
+
+[node name="CatNavLinks" type="Node3D" parent="NavLinks"]
+
+[node name="RatNavLinks" type="Node3D" parent="NavLinks"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_env_3")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+light_color = Color(0.76, 0.84, 1, 1)
+light_energy = 1.18
+shadow_enabled = true
+directional_shadow_max_distance = 68
+transform = Transform3D(0.829038, -0.428367, 0.359442, 0, 0.642788, 0.766044, -0.559193, -0.63508, 0.532895, 0, 0, 0)
+
+[node name="SkyFillLight" type="OmniLight3D" parent="."]
+light_color = Color(0.46, 0.54, 0.76, 1)
+light_energy = 1.15
+omni_range = 44
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12, 0)
+
+[node name="Floor" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/Floor"]
+mesh = SubResource("BoxMesh_Floor_10")
+metadata/pbr_preset = "r_floor"
+material_override = SubResource("StandardMaterial3D_rfloor_9")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/Floor"]
+shape = SubResource("BoxShape3D_Floor_11")
+
+[node name="WallNorth" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -18.3)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WallNorth"]
+mesh = SubResource("BoxMesh_WallNorth_12")
+material_override = SubResource("StandardMaterial3D_rpar_8")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WallNorth"]
+shape = SubResource("BoxShape3D_WallNorth_13")
+
+[node name="WallSouth" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 18.3)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WallSouth"]
+mesh = SubResource("BoxMesh_WallNorth_12")
+material_override = SubResource("StandardMaterial3D_rpar_8")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WallSouth"]
+shape = SubResource("BoxShape3D_WallNorth_13")
+
+[node name="WallWest" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.3, 1.6, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WallWest"]
+mesh = SubResource("BoxMesh_WallWest_14")
+material_override = SubResource("StandardMaterial3D_rpar_8")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WallWest"]
+shape = SubResource("BoxShape3D_WallWest_15")
+
+[node name="WallEast" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.3, 1.6, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WallEast"]
+mesh = SubResource("BoxMesh_WallWest_14")
+material_override = SubResource("StandardMaterial3D_rpar_8")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WallEast"]
+shape = SubResource("BoxShape3D_WallWest_15")
+
+[node name="BarrierN" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.2, -18.3)
+
+[node name="Collision" type="CollisionShape3D" parent="BarrierN"]
+shape = SubResource("BoxShape3D_BarrierN_16")
+
+[node name="BarrierS" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.2, 18.3)
+
+[node name="Collision" type="CollisionShape3D" parent="BarrierS"]
+shape = SubResource("BoxShape3D_BarrierN_16")
+
+[node name="BarrierW" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.3, 6.2, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="BarrierW"]
+shape = SubResource("BoxShape3D_BarrierW_17")
+
+[node name="BarrierE" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.3, 6.2, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="BarrierE"]
+shape = SubResource("BoxShape3D_BarrierW_17")
+
+[node name="ExitVentA" parent="ExitsRoot" instance=ExtResource("2_exitvent")]
+vent_label = "Exit A"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.92, 0, -5)
+
+[node name="ExitVentB" parent="ExitsRoot" instance=ExtResource("2_exitvent")]
+vent_label = "Exit B"
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 2.5, 0, 17.92)
+
+[node name="SkylineTower" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineTower_38")
+material_override = SubResource("StandardMaterial3D_skyline_36")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -34, 6, -26)
+
+[node name="SkylineWin" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineWin_39")
+material_override = SubResource("StandardMaterial3D_skywin_37")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -34, 11.72, -26)
+
+[node name="SkylineTower_2" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineTower_40")
+material_override = SubResource("StandardMaterial3D_skyline_36")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 8, -28)
+
+[node name="SkylineWin_2" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineWin_41")
+material_override = SubResource("StandardMaterial3D_skywin_37")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 15.04, -28)
+
+[node name="SkylineTower_3" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineTower_42")
+material_override = SubResource("StandardMaterial3D_skyline_36")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -35, 5, 24)
+
+[node name="SkylineWin_3" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineWin_43")
+material_override = SubResource("StandardMaterial3D_skywin_37")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -35, 9.84, 24)
+
+[node name="SkylineTower_4" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineTower_44")
+material_override = SubResource("StandardMaterial3D_skyline_36")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 7, 26)
+
+[node name="SkylineWin_4" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineWin_45")
+material_override = SubResource("StandardMaterial3D_skywin_37")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 13.16, 26)
+
+[node name="SkylineTower_5" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineTower_46")
+material_override = SubResource("StandardMaterial3D_skyline_36")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, -34)
+
+[node name="SkylineWin_5" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("BoxMesh_SkylineWin_47")
+material_override = SubResource("StandardMaterial3D_skywin_37")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11.28, -34)
+
+[node name="WaterTowerDeck" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 2.73, -11.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTowerDeck"]
+mesh = SubResource("BoxMesh_WaterTowerDeck_48")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTowerDeck"]
+shape = SubResource("BoxShape3D_WaterTowerDeck_49")
+
+[node name="WaterTowerDeck_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.75, 1.305, -13.35)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTowerDeck_Leg0"]
+mesh = SubResource("CylinderMesh_WaterTowerDeck_Leg0_50")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTowerDeck_Leg0"]
+shape = SubResource("CylinderShape3D_WaterTowerDeck_Leg0_51")
+
+[node name="WaterTowerDeck_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.85, 1.305, -13.35)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTowerDeck_Leg1"]
+mesh = SubResource("CylinderMesh_WaterTowerDeck_Leg0_50")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTowerDeck_Leg1"]
+shape = SubResource("CylinderShape3D_WaterTowerDeck_Leg0_51")
+
+[node name="WaterTowerDeck_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.75, 1.305, -9.45)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTowerDeck_Leg2"]
+mesh = SubResource("CylinderMesh_WaterTowerDeck_Leg0_50")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTowerDeck_Leg2"]
+shape = SubResource("CylinderShape3D_WaterTowerDeck_Leg0_51")
+
+[node name="WaterTowerDeck_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.85, 1.305, -9.45)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTowerDeck_Leg3"]
+mesh = SubResource("CylinderMesh_WaterTowerDeck_Leg0_50")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTowerDeck_Leg3"]
+shape = SubResource("CylinderShape3D_WaterTowerDeck_Leg0_51")
+
+[node name="WaterTank" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 4.05, -11.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/WaterTank"]
+mesh = SubResource("CylinderMesh_WaterTank_52")
+metadata/pbr_preset = "r_tank"
+material_override = SubResource("StandardMaterial3D_rtank_29")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/WaterTank"]
+shape = SubResource("CylinderShape3D_WaterTank_53")
+
+[node name="TankRoof" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("CylinderMesh_TankRoof_54")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 5.65, -11.4)
+
+[node name="PumpBox" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 1.07, -11.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PumpBox"]
+mesh = SubResource("BoxMesh_PumpBox_55")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PumpBox"]
+shape = SubResource("BoxShape3D_PumpBox_56")
+
+[node name="PumpBox_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.72, 0.21, -12.32)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PumpBox_Leg0"]
+mesh = SubResource("CylinderMesh_PumpBox_Leg0_57")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PumpBox_Leg0"]
+shape = SubResource("CylinderShape3D_PumpBox_Leg0_58")
+
+[node name="PumpBox_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.88, 0.21, -12.32)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PumpBox_Leg1"]
+mesh = SubResource("CylinderMesh_PumpBox_Leg0_57")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PumpBox_Leg1"]
+shape = SubResource("CylinderShape3D_PumpBox_Leg0_58")
+
+[node name="PumpBox_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.72, 0.21, -10.48)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PumpBox_Leg2"]
+mesh = SubResource("CylinderMesh_PumpBox_Leg0_57")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PumpBox_Leg2"]
+shape = SubResource("CylinderShape3D_PumpBox_Leg0_58")
+
+[node name="PumpBox_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.88, 0.21, -10.48)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PumpBox_Leg3"]
+mesh = SubResource("CylinderMesh_PumpBox_Leg0_57")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PumpBox_Leg3"]
+shape = SubResource("CylinderShape3D_PumpBox_Leg0_58")
+
+[node name="DuctLow" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.2, 1.12, 10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLow"]
+mesh = SubResource("BoxMesh_DuctLow_59")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLow"]
+shape = SubResource("BoxShape3D_DuctLow_60")
+
+[node name="DuctLow_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0.21, 9.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLow_Leg0"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLow_Leg0"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctLow_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.4, 0.21, 9.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLow_Leg1"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLow_Leg1"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctLow_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0.21, 11.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLow_Leg2"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLow_Leg2"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctLow_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.4, 0.21, 11.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLow_Leg3"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLow_Leg3"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctHigh" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 1.52, 10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctHigh"]
+mesh = SubResource("BoxMesh_DuctHigh_63")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctHigh"]
+shape = SubResource("BoxShape3D_DuctHigh_64")
+
+[node name="DuctHigh_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.21, 9.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctHigh_Leg0"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctHigh_Leg0"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctHigh_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.4, 0.21, 9.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctHigh_Leg1"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctHigh_Leg1"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctHigh_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.21, 11.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctHigh_Leg2"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctHigh_Leg2"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="DuctHigh_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.4, 0.21, 11.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctHigh_Leg3"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctHigh_Leg3"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="EastACUnit" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 1.32, 1.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/EastACUnit"]
+mesh = SubResource("BoxMesh_EastACUnit_65")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/EastACUnit"]
+shape = SubResource("BoxShape3D_EastACUnit_66")
+
+[node name="EastACUnit_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.08, 0.21, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/EastACUnit_Leg0"]
+mesh = SubResource("CylinderMesh_EastACUnit_Leg0_67")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/EastACUnit_Leg0"]
+shape = SubResource("CylinderShape3D_EastACUnit_Leg0_68")
+
+[node name="EastACUnit_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.92, 0.21, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/EastACUnit_Leg1"]
+mesh = SubResource("CylinderMesh_EastACUnit_Leg0_67")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/EastACUnit_Leg1"]
+shape = SubResource("CylinderShape3D_EastACUnit_Leg0_68")
+
+[node name="EastACUnit_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.08, 0.21, 3.6)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/EastACUnit_Leg2"]
+mesh = SubResource("CylinderMesh_EastACUnit_Leg0_67")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/EastACUnit_Leg2"]
+shape = SubResource("CylinderShape3D_EastACUnit_Leg0_68")
+
+[node name="EastACUnit_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.92, 0.21, 3.6)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/EastACUnit_Leg3"]
+mesh = SubResource("CylinderMesh_EastACUnit_Leg0_67")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/EastACUnit_Leg3"]
+shape = SubResource("CylinderShape3D_EastACUnit_Leg0_68")
+
+[node name="SkylightBase" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.35, -2.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SkylightBase"]
+mesh = SubResource("BoxMesh_SkylightBase_69")
+material_override = SubResource("StandardMaterial3D_rpar_8")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SkylightBase"]
+shape = SubResource("BoxShape3D_SkylightBase_70")
+
+[node name="SkylightGlass" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.05, -2.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SkylightGlass"]
+mesh = SubResource("BoxMesh_SkylightGlass_71")
+material_override = SubResource("StandardMaterial3D_rglass_35")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SkylightGlass"]
+shape = SubResource("BoxShape3D_SkylightGlass_72")
+
+[node name="SolarArray" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.42, -10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SolarArray"]
+mesh = SubResource("BoxMesh_SolarArray_73")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SolarArray"]
+shape = SubResource("BoxShape3D_SolarArray_74")
+
+[node name="SolarArray_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0.21, -11.9)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SolarArray_Leg0"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SolarArray_Leg0"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="SolarArray_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.21, -11.9)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SolarArray_Leg1"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SolarArray_Leg1"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="SolarArray_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0.21, -9.7)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SolarArray_Leg2"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SolarArray_Leg2"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="SolarArray_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.21, -9.7)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/SolarArray_Leg3"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/SolarArray_Leg3"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="CommsTower" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 2.02, -12.2)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/CommsTower"]
+mesh = SubResource("BoxMesh_CommsTower_75")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/CommsTower"]
+shape = SubResource("BoxShape3D_CommsTower_76")
+
+[node name="CommsTower_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.35, 0.21, -13.3)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/CommsTower_Leg0"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/CommsTower_Leg0"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="CommsTower_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.85, 0.21, -13.3)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/CommsTower_Leg1"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/CommsTower_Leg1"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="CommsTower_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.35, 0.21, -11.1)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/CommsTower_Leg2"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/CommsTower_Leg2"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="CommsTower_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.85, 0.21, -11.1)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/CommsTower_Leg3"]
+mesh = SubResource("CylinderMesh_DuctLow_Leg0_61")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/CommsTower_Leg3"]
+shape = SubResource("CylinderShape3D_DuctLow_Leg0_62")
+
+[node name="CommsMast" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("CylinderMesh_CommsMast_77")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 4.9, -12.2)
+
+[node name="CommsBeacon" type="MeshInstance3D" parent="DecorRoot"]
+mesh = SubResource("SphereMesh_CommsBeacon_79")
+material_override = SubResource("StandardMaterial3D_beacon_78")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 6.25, -12.2)
+
+[node name="MidBridgeStand" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 2.31, -10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/MidBridgeStand"]
+mesh = SubResource("BoxMesh_MidBridgeStand_80")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/MidBridgeStand"]
+shape = SubResource("BoxShape3D_MidBridgeStand_81")
+
+[node name="MidBridgeStand_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.15, 1.1, -11.85)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/MidBridgeStand_Leg0"]
+mesh = SubResource("CylinderMesh_MidBridgeStand_Leg0_82")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/MidBridgeStand_Leg0"]
+shape = SubResource("CylinderShape3D_MidBridgeStand_Leg0_83")
+
+[node name="MidBridgeStand_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.25, 1.1, -11.85)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/MidBridgeStand_Leg1"]
+mesh = SubResource("CylinderMesh_MidBridgeStand_Leg0_82")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/MidBridgeStand_Leg1"]
+shape = SubResource("CylinderShape3D_MidBridgeStand_Leg0_83")
+
+[node name="MidBridgeStand_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.15, 1.1, -9.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/MidBridgeStand_Leg2"]
+mesh = SubResource("CylinderMesh_MidBridgeStand_Leg0_82")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/MidBridgeStand_Leg2"]
+shape = SubResource("CylinderShape3D_MidBridgeStand_Leg0_83")
+
+[node name="MidBridgeStand_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.25, 1.1, -9.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/MidBridgeStand_Leg3"]
+mesh = SubResource("CylinderMesh_MidBridgeStand_Leg0_82")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/MidBridgeStand_Leg3"]
+shape = SubResource("CylinderShape3D_MidBridgeStand_Leg0_83")
+
+[node name="PergolaRoof" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.2, 3.1, 9.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaRoof"]
+mesh = SubResource("BoxMesh_PergolaRoof_84")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaRoof"]
+shape = SubResource("BoxShape3D_PergolaRoof_85")
+
+[node name="PergolaPost" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 1.5, 7.1)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaPost"]
+mesh = SubResource("CylinderMesh_PergolaPost_86")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaPost"]
+shape = SubResource("CylinderShape3D_PergolaPost_87")
+
+[node name="PergolaPost_2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 1.5, 11.7)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaPost_2"]
+mesh = SubResource("CylinderMesh_PergolaPost_86")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaPost_2"]
+shape = SubResource("CylinderShape3D_PergolaPost_87")
+
+[node name="PergolaPost_3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.8, 1.5, 7.1)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaPost_3"]
+mesh = SubResource("CylinderMesh_PergolaPost_86")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaPost_3"]
+shape = SubResource("CylinderShape3D_PergolaPost_87")
+
+[node name="PergolaPost_4" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.8, 1.5, 11.7)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaPost_4"]
+mesh = SubResource("CylinderMesh_PergolaPost_86")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaPost_4"]
+shape = SubResource("CylinderShape3D_PergolaPost_87")
+
+[node name="LoungerA" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0.53, 8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerA"]
+mesh = SubResource("BoxMesh_LoungerA_88")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerA"]
+shape = SubResource("BoxShape3D_LoungerA_89")
+
+[node name="LoungerA_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 0.21, 7.55)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerA_Leg0"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerA_Leg0"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerA_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.6, 0.21, 7.55)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerA_Leg1"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerA_Leg1"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerA_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 0.21, 8.45)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerA_Leg2"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerA_Leg2"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerA_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.6, 0.21, 8.45)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerA_Leg3"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerA_Leg3"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerB" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0.53, 10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerB"]
+mesh = SubResource("BoxMesh_LoungerA_88")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerB"]
+shape = SubResource("BoxShape3D_LoungerA_89")
+
+[node name="LoungerB_Leg0" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 0.21, 10.35)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerB_Leg0"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerB_Leg0"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerB_Leg1" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.6, 0.21, 10.35)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerB_Leg1"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerB_Leg1"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerB_Leg2" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 0.21, 11.25)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerB_Leg2"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerB_Leg2"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="LoungerB_Leg3" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.6, 0.21, 11.25)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/LoungerB_Leg3"]
+mesh = SubResource("CylinderMesh_LoungerA_Leg0_90")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/LoungerB_Leg3"]
+shape = SubResource("CylinderShape3D_LoungerA_Leg0_91")
+
+[node name="OverheadCrane" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 4.4, 6.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/OverheadCrane"]
+mesh = SubResource("BoxMesh_OverheadCrane_92")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/OverheadCrane"]
+shape = SubResource("BoxShape3D_OverheadCrane_93")
+
+[node name="DuctLowRamp" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(-0.857493, -0.153295, -0.491128, 0, 0.954581, -0.297951, 0.514496, -0.255491, -0.818547, -18.287736, 0.833634, 7.020439)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctLowRamp"]
+mesh = SubResource("BoxMesh_DuctLowRamp_94")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctLowRamp"]
+shape = SubResource("BoxShape3D_DuctLowRamp_95")
+
+[node name="DuctStepRamp" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(0, -0.294086, -0.955779, 0, 0.955779, -0.294086, 1, 0, 0, -10.679414, 2.153095, 10.8)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/DuctStepRamp"]
+mesh = SubResource("BoxMesh_DuctStepRamp_96")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/DuctStepRamp"]
+shape = SubResource("BoxShape3D_DuctStepRamp_97")
+
+[node name="PergolaRamp" type="StaticBody3D" parent="NavGeometry"]
+collision_layer = 1
+collision_mask = 0
+transform = Transform3D(0, -0.484233, -0.874939, 0, 0.874939, -0.484233, 1, 0, 0, 5.338739, 1.535005, 9.4)
+
+[node name="Mesh" type="MeshInstance3D" parent="NavGeometry/PergolaRamp"]
+mesh = SubResource("BoxMesh_PergolaRamp_98")
+metadata/pbr_preset = "r_deck"
+material_override = SubResource("StandardMaterial3D_rdeck_23")
+
+[node name="Collision" type="CollisionShape3D" parent="NavGeometry/PergolaRamp"]
+shape = SubResource("BoxShape3D_PergolaRamp_99")
+
+[node name="WaterTowerLadder" type="Node3D" parent="PlatformsRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.26, 0, -11.4)
+
+[node name="Rail0" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rl_100")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.425, -0.24)
+
+[node name="Rail1" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rl_100")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.425, 0.24)
+
+[node name="Rung0" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 0.35, 0)
+
+[node name="Rung1" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 0.8, 0)
+
+[node name="Rung2" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 1.25, 0)
+
+[node name="Rung3" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 1.7, 0)
+
+[node name="Rung4" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 2.15, 0)
+
+[node name="Rung5" type="MeshInstance3D" parent="PlatformsRoot/WaterTowerLadder"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0, 2.6, 0)
+
+[node name="ClimbArea" type="Area3D" parent="PlatformsRoot/WaterTowerLadder"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("5_climbable_surface")
+top_y = 2.85
+ledge_exit_dir = Vector3(-1, 0, 0)
+climb_kind = "stand"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 1.425, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="PlatformsRoot/WaterTowerLadder/ClimbArea"]
+shape = SubResource("BoxShape3D_WaterTowerLadder_c_102")
+
+[node name="CommsGuyRope" type="Node3D" parent="PlatformsRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.8, 0, -12.2)
+
+[node name="Rope" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("CylinderMesh_CommsGuyRope_rp_103")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.81, 0)
+
+[node name="Knot0" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("SphereMesh_knot_104")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+
+[node name="Knot1" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("SphereMesh_knot_104")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+
+[node name="Knot2" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("SphereMesh_knot_104")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 0)
+
+[node name="Knot3" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("SphereMesh_knot_104")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+
+[node name="Knot4" type="MeshInstance3D" parent="PlatformsRoot/CommsGuyRope"]
+mesh = SubResource("SphereMesh_knot_104")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.05, 0)
+
+[node name="ClimbArea" type="Area3D" parent="PlatformsRoot/CommsGuyRope"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("5_climbable_surface")
+top_y = 3.62
+ledge_exit_dir = Vector3(1, 0, 0)
+climb_kind = "rope"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 1.81, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="PlatformsRoot/CommsGuyRope/ClimbArea"]
+shape = SubResource("BoxShape3D_CommsGuyRope_c_105")
+
+[node name="PergolaLights" type="Node3D" parent="PlatformsRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.2, 0, 6.55)
+
+[node name="Rod" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_rod_106")
+material_override = SubResource("StandardMaterial3D_rsteel_28")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 3.36, 0)
+
+[node name="Pleat0" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_PergolaLights_pl_107")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, -0.88, 1.605, -0.05)
+
+[node name="Pleat1" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_PergolaLights_pl_107")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, -0.44, 1.605, 0.03)
+
+[node name="Pleat2" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_PergolaLights_pl_107")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0, 1.605, -0.05)
+
+[node name="Pleat3" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_PergolaLights_pl_107")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0.44, 1.605, 0.03)
+
+[node name="Pleat4" type="MeshInstance3D" parent="PlatformsRoot/PergolaLights"]
+mesh = SubResource("CylinderMesh_PergolaLights_pl_107")
+material_override = SubResource("StandardMaterial3D_rawn_34")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0.88, 1.605, -0.05)
+
+[node name="ClimbArea" type="Area3D" parent="PlatformsRoot/PergolaLights"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("5_climbable_surface")
+top_y = 3.21
+ledge_exit_dir = Vector3(0, 0, 1)
+climb_kind = "curtain"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.605, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="PlatformsRoot/PergolaLights/ClimbArea"]
+shape = SubResource("BoxShape3D_PergolaLights_c_108")
+
+[node name="SkylightPipe" type="Node3D" parent="PlatformsRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.74, 0, -2.4)
+
+[node name="Rail0" type="MeshInstance3D" parent="PlatformsRoot/SkylightPipe"]
+mesh = SubResource("CylinderMesh_SkylightPipe_rl_109")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0.24)
+
+[node name="Rail1" type="MeshInstance3D" parent="PlatformsRoot/SkylightPipe"]
+mesh = SubResource("CylinderMesh_SkylightPipe_rl_109")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -0.24)
+
+[node name="Rung0" type="MeshInstance3D" parent="PlatformsRoot/SkylightPipe"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+transform = Transform3D(0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0.35, 0)
+
+[node name="Rung1" type="MeshInstance3D" parent="PlatformsRoot/SkylightPipe"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+transform = Transform3D(0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0.8, 0)
+
+[node name="Rung2" type="MeshInstance3D" parent="PlatformsRoot/SkylightPipe"]
+mesh = SubResource("CylinderMesh_WaterTowerLadder_rg_101")
+material_override = SubResource("StandardMaterial3D_rhvac_22")
+transform = Transform3D(0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1.25, 0)
+
+[node name="ClimbArea" type="Area3D" parent="PlatformsRoot/SkylightPipe"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("5_climbable_surface")
+top_y = 1.4
+ledge_exit_dir = Vector3(1, 0, 0)
+climb_kind = "stand"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.18, 0.7, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="PlatformsRoot/SkylightPipe/ClimbArea"]
+shape = SubResource("BoxShape3D_SkylightPipe_c_110")
+
+[node name="ExhaustUpdraftPad" parent="PlatformsRoot" instance=ExtResource("3_bouncepad")]
+pad_size = Vector3(1.45, 0.34, 1.45)
+rat_launch_velocity = 9.6
+cat_launch_velocity = 8.8
+pad_color = Color(0.24, 0.72, 0.86, 1)
+pad_label = "ExhaustUpdraftPad"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 2.62, 10.8)
+
+[node name="PatioSpringPad" parent="PlatformsRoot" instance=ExtResource("3_bouncepad")]
+pad_size = Vector3(1.6, 0.36, 1.6)
+rat_launch_velocity = 11.4
+cat_launch_velocity = 10.4
+pad_color = Color(0.92, 0.56, 0.22, 1)
+pad_label = "PatioSpringPad"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6, 0, 2.4)
+
+[node name="ScaffoldingBridge" parent="PlatformsRoot" instance=ExtResource("4_seesawbridge")]
+plank_length = 3.6
+plank_width = 1.35
+plank_color = Color(0.68, 0.72, 0.78, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 2.45, -10.8)
+
+[node name="CUP_0" parent="ClutterRoot" instance=ExtResource("6_cluttercup")]
+prop_tint = Color(0.82, 0.22, 0.24, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.2, 0.22, -2.2)
+
+[node name="CUP_1" parent="ClutterRoot" instance=ExtResource("6_cluttercup")]
+prop_tint = Color(0.24, 0.56, 0.86, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0.22, -3.8)
+
+[node name="BALL_2" parent="ClutterRoot" instance=ExtResource("10_clutterball")]
+prop_tint = Color(0.92, 0.6, 0.2, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 0.26, 5.6)
+
+[node name="UTENSIL_3" parent="ClutterRoot" instance=ExtResource("8_clutterutensil")]
+prop_tint = Color(0.7, 0.74, 0.78, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.4, 0.08, 3.6)
+
+[node name="UTENSIL_4" parent="ClutterRoot" instance=ExtResource("8_clutterutensil")]
+prop_tint = Color(0.7, 0.74, 0.78, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.8, 0.08, 3.2)
+
+[node name="MARBLE_5" parent="ClutterRoot" instance=ExtResource("7_cluttermarble")]
+prop_tint = Color(0.55, 0.78, 0.92, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0.16, -6.8)
+
+[node name="MARBLE_6" parent="ClutterRoot" instance=ExtResource("7_cluttermarble")]
+prop_tint = Color(0.92, 0.82, 0.32, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 0.16, -6.2)
+
+[node name="CUP_7" parent="ClutterRoot" instance=ExtResource("6_cluttercup")]
+prop_tint = Color(0.84, 0.42, 0.18, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.2, 0.22, 2)
+
+[node name="BALL_8" parent="ClutterRoot" instance=ExtResource("10_clutterball")]
+prop_tint = Color(0.36, 0.72, 0.92, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.8, 0.26, -14.2)
+
+[node name="CatSpawn" type="Marker3D" parent="Markers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.05, 1.2)
+
+[node name="RatSpawn0" type="Marker3D" parent="Markers/RatSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 0.05, -11.4)
+
+[node name="RatSpawn1" type="Marker3D" parent="Markers/RatSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.2, 0.05, 10.8)
+
+[node name="RatSpawn2" type="Marker3D" parent="Markers/RatSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 0.05, 10.8)
+
+[node name="RatSpawn3" type="Marker3D" parent="Markers/RatSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.05, -10.8)
+
+[node name="RatSpawn4" type="Marker3D" parent="Markers/RatSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0.05, 8)
+
+[node name="CatPatrol0" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -5)
+
+[node name="CatPatrol1" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, 3)
+
+[node name="CatPatrol2" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 0, 3.8)
+
+[node name="CatPatrol3" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0, 3.8)
+
+[node name="CatPatrol4" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.5, 0, -3)
+
+[node name="CatPatrol5" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0, -6.8)
+
+[node name="CatPatrol6" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.8, 0, -7.5)
+
+[node name="CatPatrol7" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.2, 1.82, 10.8)
+
+[node name="CatPatrol8" type="Marker3D" parent="Markers/CatPatrols"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.2, 3.21, 9.4)
+
+[node name="RatCover0" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 0, -11.4)
+
+[node name="RatCover1" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.2, 0, 10.8)
+
+[node name="RatCover2" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 0, 10.8)
+
+[node name="RatCover3" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, -10.8)
+
+[node name="RatCover4" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 0, -12.2)
+
+[node name="RatCover5" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0, 8)
+
+[node name="RatCover6" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0, 10.8)
+
+[node name="RatCover7" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0, 1.8)
+
+[node name="RatCover8" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 2.85, -11.4)
+
+[node name="RatCover9" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.2, 3.21, 9.4)
+
+[node name="RatCover10" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.6, 3.62, -12.2)
+
+[node name="RatCover11" type="Marker3D" parent="Markers/RatCovers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 4.51, 6.4)
+
+[node name="CatLink0" type="NavigationLink3D" parent="NavLinks/CatNavLinks"]
+start_position = Vector3(-6.2, 2.62, 10.8)
+end_position = Vector3(-6.2, 4.51, 6.4)
+bidirectional = true
+metadata/link_type = "jump"
+
+[node name="CatLink1" type="NavigationLink3D" parent="NavLinks/CatNavLinks"]
+start_position = Vector3(-2.5, 2.42, -10.8)
+end_position = Vector3(4.2, 2.42, -10.8)
+bidirectional = true
+metadata/link_type = "jump"
+
+[node name="CatLink2" type="NavigationLink3D" parent="NavLinks/CatNavLinks"]
+start_position = Vector3(4.2, 2.42, -10.8)
+end_position = Vector3(12.6, 3.62, -12.2)
+bidirectional = true
+metadata/link_type = "jump"
+
+[node name="RatLink0" type="NavigationLink3D" parent="NavLinks/RatNavLinks"]
+start_position = Vector3(-12, 0, -11.4)
+end_position = Vector3(-14, 2.85, -11.4)
+bidirectional = true
+metadata/link_type = "climb"
+
+[node name="RatLink1" type="NavigationLink3D" parent="NavLinks/RatNavLinks"]
+start_position = Vector3(10.5, 0, -12.2)
+end_position = Vector3(12.2, 3.62, -12.2)
+bidirectional = true
+metadata/link_type = "climb"
+
+[node name="RatLink2" type="NavigationLink3D" parent="NavLinks/RatNavLinks"]
+start_position = Vector3(11.2, 0, 6.2)
+end_position = Vector3(11.2, 3.21, 8.2)
+bidirectional = true
+metadata/link_type = "climb"

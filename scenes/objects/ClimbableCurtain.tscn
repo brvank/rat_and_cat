@@ -1,0 +1,71 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/climbable_surface.gd" id="1_climbable_surface"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cloth_1"]
+albedo_color = Color(0.8, 0.24, 0.18, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rod_2"]
+albedo_color = Color(0.65, 0.68, 0.72, 1)
+metallic = 0.7
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_crod_3"]
+top_radius = 0.06
+bottom_radius = 0.06
+height = 2.6
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pleat_4"]
+top_radius = 0.22
+bottom_radius = 0.25
+height = 4
+radial_segments = 14
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ccol_5"]
+size = Vector3(2.3, 4.35, 0.95)
+
+[node name="ClimbableCurtain" type="Node3D"]
+
+[node name="Rod" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_crod_3")
+material_override = SubResource("StandardMaterial3D_rod_2")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 4.15, 0)
+
+[node name="Pleat0" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_pleat_4")
+material_override = SubResource("StandardMaterial3D_cloth_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, -0.88, 2, -0.05)
+
+[node name="Pleat1" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_pleat_4")
+material_override = SubResource("StandardMaterial3D_cloth_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, -0.44, 2, 0.03)
+
+[node name="Pleat2" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_pleat_4")
+material_override = SubResource("StandardMaterial3D_cloth_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0, 2, -0.05)
+
+[node name="Pleat3" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_pleat_4")
+material_override = SubResource("StandardMaterial3D_cloth_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0.44, 2, 0.03)
+
+[node name="Pleat4" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_pleat_4")
+material_override = SubResource("StandardMaterial3D_cloth_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.36, 0.88, 2, -0.05)
+
+[node name="ClimbArea" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_climbable_surface")
+top_y = 4.0
+ledge_exit_dir = Vector3(0, 0, -1)
+climb_kind = "curtain"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbArea"]
+shape = SubResource("BoxShape3D_ccol_5")

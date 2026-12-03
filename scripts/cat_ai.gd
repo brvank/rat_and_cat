@@ -7,7 +7,7 @@ var cat: CatCharacter
 var rat: RatCharacter
 var rats: Array[RatCharacter] = []
 var patrol_points: Array[Vector3] = []
-var exit_pos: Vector3 = Vector3(13.2, 0.0, 0.0)
+var exit_pos: Vector3 = Vector3(20.1, 0.0, 0.0)
 var exit_positions: Array[Vector3] = []
 var exit_is_open: bool = false
 

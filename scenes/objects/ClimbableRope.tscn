@@ -1,0 +1,101 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/climbable_surface.gd" id="1_climbable_surface"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rope_1"]
+noise_type = 1
+seed = 624282407
+frequency = 0.22
+fractal_type = 1
+fractal_octaves = 3
+
+[sub_resource type="Gradient" id="Gradient_rope_2"]
+colors = PackedColorArray(0.84, 0.72, 0.46, 1, 0.68, 0.56, 0.34, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rope_3"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_rope_2")
+noise = SubResource("FastNoiseLite_rope_1")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_rope_4"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 3.6
+noise = SubResource("FastNoiseLite_rope_1")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rope_5"]
+albedo_texture = SubResource("NoiseTexture2D_rope_3")
+roughness = 0.86
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_rope_4")
+uv1_triplanar = true
+uv1_scale = Vector3(2.2, 2.2, 2.2)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_rope_6"]
+top_radius = 0.06
+bottom_radius = 0.06
+height = 4
+radial_segments = 16
+
+[sub_resource type="SphereMesh" id="SphereMesh_knot_7"]
+radius = 0.1
+height = 0.18
+radial_segments = 14
+rings = 8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rcol_8"]
+size = Vector3(0.85, 4.35, 0.85)
+
+[node name="ClimbableRope" type="Node3D"]
+
+[node name="Rope" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_rope_6")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Knot0" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+
+[node name="Knot1" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+
+[node name="Knot2" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 0)
+
+[node name="Knot3" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+
+[node name="Knot4" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.05, 0)
+
+[node name="Knot5" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_knot_7")
+material_override = SubResource("StandardMaterial3D_rope_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.7, 0)
+
+[node name="ClimbArea" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_climbable_surface")
+top_y = 4.0
+ledge_exit_dir = Vector3(0, 0, -1)
+climb_kind = "rope"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0.12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbArea"]
+shape = SubResource("BoxShape3D_rcol_8")

@@ -1,0 +1,55 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/clutter_prop.gd" id="1_clutter_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_utn_1"]
+albedo_color = Color(0.75, 0.78, 0.82, 1)
+metallic = 0.85
+roughness = 0.18
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_utn_2"]
+top_radius = 0.022
+bottom_radius = 0.03
+height = 0.32
+radial_segments = 14
+
+[sub_resource type="SphereMesh" id="SphereMesh_uthd_3"]
+radius = 0.055
+height = 0.045
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_utncol_4"]
+size = Vector3(0.46, 0.06, 0.1)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sens_5"]
+radius = 0.32
+
+[node name="ClutterUtensil" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 17
+mass = 0.22
+linear_damp = 1.6
+angular_damp = 1.6
+script = ExtResource("1_clutter_prop")
+prop_kind = 2
+
+[node name="PrimaryMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_utn_2")
+material_override = SubResource("StandardMaterial3D_utn_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 0.48, -0.06, 0, 0)
+
+[node name="Head" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_uthd_3")
+material_override = SubResource("StandardMaterial3D_utn_1")
+transform = Transform3D(1.45, 0, 0, 0, 0.65, 0, 0, 0, 1, 0.15, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_utncol_4")
+
+[node name="BumpSensor" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BumpSensor"]
+shape = SubResource("SphereShape3D_sens_5")

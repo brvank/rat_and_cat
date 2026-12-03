@@ -1,0 +1,65 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/clutter_prop.gd" id="1_clutter_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bk_1"]
+albedo_color = Color(0.62, 0.22, 0.2, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pgs_2"]
+albedo_color = Color(0.92, 0.89, 0.8, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BoxMesh_pgs_3"]
+size = Vector3(0.39, 0.075, 0.29)
+
+[sub_resource type="BoxMesh" id="BoxMesh_bkc_4"]
+size = Vector3(0.42, 0.016, 0.32)
+
+[sub_resource type="BoxMesh" id="BoxMesh_spn_5"]
+size = Vector3(0.03, 0.1, 0.32)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bkcol_6"]
+size = Vector3(0.42, 0.1, 0.32)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sens_7"]
+radius = 0.34
+
+[node name="ClutterBook" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 17
+mass = 0.32
+linear_damp = 1.6
+angular_damp = 1.6
+script = ExtResource("1_clutter_prop")
+prop_kind = 3
+
+[node name="Pages" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_pgs_3")
+material_override = SubResource("StandardMaterial3D_pgs_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0, 0)
+
+[node name="CoverBottom" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_bkc_4")
+material_override = SubResource("StandardMaterial3D_bk_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.042, 0)
+
+[node name="CoverTop" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_bkc_4")
+material_override = SubResource("StandardMaterial3D_bk_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, 0)
+
+[node name="Spine" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_spn_5")
+material_override = SubResource("StandardMaterial3D_bk_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.195, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_bkcol_6")
+
+[node name="BumpSensor" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BumpSensor"]
+shape = SubResource("SphereShape3D_sens_7")

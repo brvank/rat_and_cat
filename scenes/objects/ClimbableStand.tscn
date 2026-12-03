@@ -1,0 +1,86 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/climbable_surface.gd" id="1_climbable_surface"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stand_1"]
+albedo_color = Color(0.64, 0.45, 0.25, 1)
+roughness = 0.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_srail_2"]
+top_radius = 0.045
+bottom_radius = 0.045
+height = 4
+radial_segments = 14
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_srung_3"]
+top_radius = 0.032
+bottom_radius = 0.032
+height = 0.54
+radial_segments = 12
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_scol_4"]
+size = Vector3(0.9, 4.35, 0.9)
+
+[node name="ClimbableStand" type="Node3D"]
+
+[node name="RailL" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srail_2")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 2, 0)
+
+[node name="RailR" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srail_2")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 2, 0)
+
+[node name="Rung0" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0.35, 0)
+
+[node name="Rung1" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0.8, 0)
+
+[node name="Rung2" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 1.25, 0)
+
+[node name="Rung3" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 1.7, 0)
+
+[node name="Rung4" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 2.15, 0)
+
+[node name="Rung5" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 2.6, 0)
+
+[node name="Rung6" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 3.05, 0)
+
+[node name="Rung7" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_srung_3")
+material_override = SubResource("StandardMaterial3D_stand_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 3.5, 0)
+
+[node name="ClimbArea" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_climbable_surface")
+top_y = 4.0
+ledge_exit_dir = Vector3(0, 0, -1)
+climb_kind = "stand"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0.18)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ClimbArea"]
+shape = SubResource("BoxShape3D_scol_4")

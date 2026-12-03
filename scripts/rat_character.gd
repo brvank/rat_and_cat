@@ -1,6 +1,8 @@
 class_name RatCharacter
 extends CharacterBody3D
 
+const ProceduralMaterials := preload("res://scripts/procedural_materials.gd")
+
 signal sound_ping_emitted(world_pos: Vector3, radius: float, intensity: float, source_tag: String)
 signal partner_rescued(rescued_rat: RatCharacter)
 signal stepped(world_pos: Vector3, is_sprinting: bool)
@@ -90,10 +92,6 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.25
 
-	_stand_shape = CapsuleShape3D.new()
-	_stand_shape.radius = 0.19
-	_stand_shape.height = 0.48
-
 	_squeeze_shape = CapsuleShape3D.new()
 	_squeeze_shape.radius = 0.14
 	_squeeze_shape.height = 0.28
@@ -101,30 +99,80 @@ func _ready() -> void:
 	_ceiling_check_shape = SphereShape3D.new()
 	_ceiling_check_shape.radius = 0.17
 
-	_col_shape = CollisionShape3D.new()
-	_col_shape.shape = _stand_shape
-	_col_shape.position.y = 0.24
-	add_child(_col_shape)
+	if has_node("CollisionShape3D") and has_node("VisualRoot"):
+		_col_shape = $CollisionShape3D as CollisionShape3D
+		_stand_shape = _col_shape.shape as CapsuleShape3D
+		if _stand_shape == null:
+			_stand_shape = CapsuleShape3D.new()
+			_stand_shape.radius = 0.19
+			_stand_shape.height = 0.48
+			_col_shape.shape = _stand_shape
+		_visual_root = $VisualRoot as Node3D
+		_body_node = _visual_root.get_node_or_null("BodyPose") as Node3D
+		var custom_rig := AssetLibrary.instantiate_character_model("rat", custom_model_scene, custom_model_path)
+		if custom_rig != null:
+			if _body_node != null:
+				_body_node.queue_free()
+			custom_rig.name = "CustomRatModel"
+			_visual_root.add_child(custom_rig)
+			_body_node = custom_rig
+		else:
+			var torso_cap := _visual_root.get_node_or_null("BodyPose/Torso/BodyCapsule") as MeshInstance3D
+			if torso_cap != null and torso_cap.material_override is StandardMaterial3D:
+				_fur_mat = (torso_cap.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var base_fur := ProceduralMaterials.make_fur_mat("rat_fur_tex", Color(0.84, 0.84, 0.86), Color(1.0, 1.0, 1.0), 0.78)
+				_fur_mat.albedo_texture = base_fur.albedo_texture
+				_fur_mat.normal_enabled = base_fur.normal_enabled
+				_fur_mat.normal_texture = base_fur.normal_texture
+				_fur_mat.normal_scale = base_fur.normal_scale
+				_fur_mat.uv1_triplanar = true
+				_fur_mat.uv1_scale = base_fur.uv1_scale
+				_apply_fur_mat_recursive(_body_node, torso_cap.material_override, _fur_mat)
+		_cage_node = get_node_or_null("TrappedCage") as Node3D
+	else:
+		_stand_shape = CapsuleShape3D.new()
+		_stand_shape.radius = 0.19
+		_stand_shape.height = 0.48
 
-	_build_visual_mesh()
+		_col_shape = CollisionShape3D.new()
+		_col_shape.shape = _stand_shape
+		_col_shape.position.y = 0.24
+		add_child(_col_shape)
 
-	animator = CharacterAnimator.new()
-	animator.name = "CharacterAnimator"
+		_build_visual_mesh()
+
+	animator = get_node_or_null("CharacterAnimator") as CharacterAnimator
+	if animator == null:
+		animator = CharacterAnimator.new()
+		animator.name = "CharacterAnimator"
+		add_child(animator)
 	animator.walk_reference_speed = WALK_SPEED
 	animator.run_reference_speed = SPRINT_SPEED
 	animator.climb_reference_speed = CLIMB_SPEED
-	add_child(animator)
 	animator.configure(_visual_root, _body_node, true, animation_overrides)
 
-	camera_rig = ThirdPersonCamera.new()
-	camera_rig.name = "CameraRig"
+	camera_rig = get_node_or_null("CameraRig") as ThirdPersonCamera
+	if camera_rig == null:
+		camera_rig = ThirdPersonCamera.new()
+		camera_rig.name = "CameraRig"
+		add_child(camera_rig)
 	camera_rig.base_height = 0.46
 	camera_rig.spring_length = 2.5
 	camera_rig.min_pitch_deg = -45.0
 	camera_rig.max_pitch_deg = 25.0
 	camera_rig.input_reader = input_reader
-	add_child(camera_rig)
 	camera_rig.set_active(is_player)
+
+
+func _apply_fur_mat_recursive(node: Node, target_mat: Material, replacement: Material) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.material_override == target_mat:
+			mi.material_override = replacement
+	for ch in node.get_children():
+		_apply_fur_mat_recursive(ch, target_mat, replacement)
 
 
 func configure(player_controlled: bool, spawn_pos: Vector3, vents: Array, p_slot: int = 1, p_coop: bool = false) -> void:
@@ -580,136 +628,338 @@ func _build_visual_mesh() -> void:
 		_body_node.name = "BodyPose"
 		_visual_root.add_child(_body_node)
 
-		_fur_mat = StandardMaterial3D.new()
+		var base_fur := ProceduralMaterials.make_fur_mat("rat_fur_tex", Color(0.84, 0.84, 0.86), Color(1.0, 1.0, 1.0), 0.78)
+		_fur_mat = base_fur.duplicate() as StandardMaterial3D
 		_fur_mat.albedo_color = Color(0.46, 0.48, 0.53)
-		_fur_mat.roughness = 0.78
+
+		var belly_mat := _fur_mat.duplicate() as StandardMaterial3D
+		belly_mat.albedo_color = Color(0.76, 0.76, 0.79)
 
 		var pink_mat := StandardMaterial3D.new()
-		pink_mat.albedo_color = Color(0.90, 0.62, 0.66)
-		pink_mat.roughness = 0.65
+		pink_mat.albedo_color = Color(0.92, 0.62, 0.66)
+		pink_mat.roughness = 0.52
+
+		var nose_mat := StandardMaterial3D.new()
+		nose_mat.albedo_color = Color(0.95, 0.50, 0.58)
+		nose_mat.roughness = 0.22
 
 		var eye_mat := StandardMaterial3D.new()
-		eye_mat.albedo_color = Color(0.06, 0.06, 0.08)
-		eye_mat.roughness = 0.2
+		eye_mat.albedo_color = Color(0.05, 0.05, 0.07)
+		eye_mat.roughness = 0.08
+		eye_mat.metallic = 0.15
 
-		# Torso (ellipsoid sphere)
+		var glint_mat := StandardMaterial3D.new()
+		glint_mat.albedo_color = Color.WHITE
+		glint_mat.emission_enabled = true
+		glint_mat.emission = Color.WHITE
+		glint_mat.emission_energy_multiplier = 1.2
+
+		var whisker_mat := StandardMaterial3D.new()
+		whisker_mat.albedo_color = Color(0.88, 0.88, 0.90)
+		whisker_mat.roughness = 0.45
+
+		# Sculpted Torso assembly (Node3D pivot named "Torso" for CharacterAnimator)
+		var torso_grp := Node3D.new()
+		torso_grp.name = "Torso"
+		torso_grp.position = Vector3(0.0, 0.16, 0.04)
+		_body_node.add_child(torso_grp)
+
 		var body := MeshInstance3D.new()
-		body.name = "Torso"
-		var body_sph := SphereMesh.new()
-		body_sph.radius = 0.18
-		body_sph.height = 0.36
-		body.mesh = body_sph
-		body.scale = Vector3(1.0, 0.85, 1.45)
-		body.position = Vector3(0.0, 0.16, 0.04)
+		var body_cap := CapsuleMesh.new()
+		body_cap.radius = 0.145
+		body_cap.height = 0.48
+		body_cap.radial_segments = 24
+		body_cap.rings = 10
+		body.mesh = body_cap
+		body.rotation.x = PI * 0.5
+		body.scale = Vector3(1.06, 1.0, 0.92)
 		body.material_override = _fur_mat
-		_body_node.add_child(body)
+		torso_grp.add_child(body)
 
-		# 4 tiny articulated paws
+		var haunch := MeshInstance3D.new()
+		var haunch_sph := SphereMesh.new()
+		haunch_sph.radius = 0.16
+		haunch_sph.height = 0.30
+		haunch_sph.radial_segments = 24
+		haunch_sph.rings = 12
+		haunch.mesh = haunch_sph
+		haunch.scale = Vector3(1.02, 0.92, 1.15)
+		haunch.position = Vector3(0.0, 0.01, 0.10)
+		haunch.material_override = _fur_mat
+		torso_grp.add_child(haunch)
+
+		var belly := MeshInstance3D.new()
+		var belly_sph := SphereMesh.new()
+		belly_sph.radius = 0.125
+		belly_sph.height = 0.25
+		belly_sph.radial_segments = 20
+		belly_sph.rings = 10
+		belly.mesh = belly_sph
+		belly.scale = Vector3(0.94, 0.65, 1.65)
+		belly.position = Vector3(0.0, -0.055, -0.01)
+		belly.material_override = belly_mat
+		torso_grp.add_child(belly)
+
+		# 4 articulated paws (upper furred limb + lower pink ankle + sculpted paw)
 		var leg_offsets := [
-			Vector3(-0.09, 0.06, -0.10),
-			Vector3(0.09, 0.06, -0.10),
-			Vector3(-0.09, 0.06, 0.14),
-			Vector3(0.09, 0.06, 0.14),
+			Vector3(-0.095, 0.06, -0.11),
+			Vector3(0.095, 0.06, -0.11),
+			Vector3(-0.10, 0.06, 0.15),
+			Vector3(0.10, 0.06, 0.15),
 		]
 		for i in leg_offsets.size():
-			var leg := MeshInstance3D.new()
-			leg.name = "Leg%d" % i
-			var leg_cyl := CylinderMesh.new()
-			leg_cyl.top_radius = 0.032
-			leg_cyl.bottom_radius = 0.025
-			leg_cyl.height = 0.12
-			leg.mesh = leg_cyl
-			leg.position = leg_offsets[i]
-			leg.material_override = pink_mat
-			_body_node.add_child(leg)
+			var leg_grp := Node3D.new()
+			leg_grp.name = "Leg%d" % i
+			leg_grp.position = leg_offsets[i]
+			_body_node.add_child(leg_grp)
 
-		# Head group (Head + Snout + Nose + Ears + Eyes)
+			var thigh := MeshInstance3D.new()
+			var thigh_sph := SphereMesh.new()
+			thigh_sph.radius = 0.044 if i >= 2 else 0.036
+			thigh_sph.height = 0.095
+			thigh_sph.radial_segments = 16
+			thigh_sph.rings = 8
+			thigh.mesh = thigh_sph
+			thigh.position = Vector3(0.0, 0.035, 0.0)
+			thigh.material_override = _fur_mat
+			leg_grp.add_child(thigh)
+
+			var shin := MeshInstance3D.new()
+			var shin_cyl := CylinderMesh.new()
+			shin_cyl.top_radius = 0.026
+			shin_cyl.bottom_radius = 0.020
+			shin_cyl.height = 0.075
+			shin_cyl.radial_segments = 14
+			shin.mesh = shin_cyl
+			shin.position = Vector3(0.0, -0.015, 0.0)
+			shin.material_override = pink_mat
+			leg_grp.add_child(shin)
+
+			var paw := MeshInstance3D.new()
+			var paw_sph := SphereMesh.new()
+			paw_sph.radius = 0.028
+			paw_sph.height = 0.04
+			paw_sph.radial_segments = 14
+			paw_sph.rings = 8
+			paw.mesh = paw_sph
+			paw.scale = Vector3(0.95, 0.55, 1.45)
+			paw.position = Vector3(0.0, -0.048, -0.018)
+			paw.material_override = pink_mat
+			leg_grp.add_child(paw)
+
+		# Head group (Cranium + Cheeks + Tapered Snout + Nose + Whiskers + Detailed Ears + Glossy Eyes)
 		var head_grp := Node3D.new()
 		head_grp.name = "Head"
-		head_grp.position = Vector3(0.0, 0.19, -0.20)
+		head_grp.position = Vector3(0.0, 0.195, -0.20)
 		_body_node.add_child(head_grp)
 
 		var head := MeshInstance3D.new()
 		var head_sph := SphereMesh.new()
-		head_sph.radius = 0.12
-		head_sph.height = 0.24
+		head_sph.radius = 0.115
+		head_sph.height = 0.22
+		head_sph.radial_segments = 24
+		head_sph.rings = 14
 		head.mesh = head_sph
+		head.scale = Vector3(1.0, 0.94, 1.12)
 		head.material_override = _fur_mat
 		head_grp.add_child(head)
 
-		# Cone Snout (points forward along -Z)
+		# Tapered Snout (capsule + cone blend along -Z)
 		var snout := MeshInstance3D.new()
 		var snout_cone := CylinderMesh.new()
-		snout_cone.top_radius = 0.015
-		snout_cone.bottom_radius = 0.075
-		snout_cone.height = 0.14
+		snout_cone.top_radius = 0.028
+		snout_cone.bottom_radius = 0.080
+		snout_cone.height = 0.15
+		snout_cone.radial_segments = 20
 		snout.mesh = snout_cone
 		snout.rotation.x = -PI * 0.5
-		snout.position = Vector3(0.0, -0.01, -0.12)
+		snout.position = Vector3(0.0, -0.012, -0.125)
 		snout.material_override = _fur_mat
 		head_grp.add_child(snout)
 
-		# Pink Nose
+		# Glossy Pink Nose
 		var nose := MeshInstance3D.new()
 		var nose_sph := SphereMesh.new()
-		nose_sph.radius = 0.025
-		nose_sph.height = 0.05
+		nose_sph.radius = 0.026
+		nose_sph.height = 0.048
+		nose_sph.radial_segments = 16
+		nose_sph.rings = 10
 		nose.mesh = nose_sph
-		nose.position = Vector3(0.0, -0.01, -0.19)
-		nose.material_override = pink_mat
+		nose.position = Vector3(0.0, -0.008, -0.202)
+		nose.material_override = nose_mat
 		head_grp.add_child(nose)
 
-		# Ears & Eyes
+		# Ears, Eyes (with catchlight glint), Cheeks & Whiskers
 		for side in [-1.0, 1.0]:
-			var ear := MeshInstance3D.new()
+			var cheek := MeshInstance3D.new()
+			var cheek_sph := SphereMesh.new()
+			cheek_sph.radius = 0.048
+			cheek_sph.height = 0.088
+			cheek_sph.radial_segments = 14
+			cheek_sph.rings = 8
+			cheek.mesh = cheek_sph
+			cheek.position = Vector3(side * 0.055, -0.025, -0.065)
+			cheek.material_override = _fur_mat
+			head_grp.add_child(cheek)
+
+			var ear_outer := MeshInstance3D.new()
 			var ear_sph := SphereMesh.new()
-			ear_sph.radius = 0.075
-			ear_sph.height = 0.15
-			ear.mesh = ear_sph
-			ear.scale = Vector3(0.9, 1.0, 0.32)
-			ear.position = Vector3(side * 0.09, 0.10, 0.04)
-			ear.material_override = pink_mat
-			head_grp.add_child(ear)
+			ear_sph.radius = 0.078
+			ear_sph.height = 0.155
+			ear_sph.radial_segments = 20
+			ear_sph.rings = 10
+			ear_outer.mesh = ear_sph
+			ear_outer.scale = Vector3(0.95, 1.05, 0.28)
+			ear_outer.position = Vector3(side * 0.092, 0.102, 0.038)
+			ear_outer.rotation = Vector3(0.18, -side * 0.25, -side * 0.22)
+			ear_outer.material_override = _fur_mat
+			head_grp.add_child(ear_outer)
+
+			var ear_inner := MeshInstance3D.new()
+			var ear_in_sph := SphereMesh.new()
+			ear_in_sph.radius = 0.056
+			ear_in_sph.height = 0.115
+			ear_in_sph.radial_segments = 18
+			ear_in_sph.rings = 8
+			ear_inner.mesh = ear_in_sph
+			ear_inner.scale = Vector3(0.92, 1.0, 0.22)
+			ear_inner.position = Vector3(side * 0.090, 0.100, 0.028)
+			ear_inner.rotation = Vector3(0.18, -side * 0.25, -side * 0.22)
+			ear_inner.material_override = pink_mat
+			head_grp.add_child(ear_inner)
 
 			var eye := MeshInstance3D.new()
 			var eye_sph := SphereMesh.new()
-			eye_sph.radius = 0.022
-			eye_sph.height = 0.044
+			eye_sph.radius = 0.024
+			eye_sph.height = 0.048
+			eye_sph.radial_segments = 16
+			eye_sph.rings = 10
 			eye.mesh = eye_sph
-			eye.position = Vector3(side * 0.06, 0.03, -0.08)
+			eye.position = Vector3(side * 0.062, 0.030, -0.088)
 			eye.material_override = eye_mat
 			head_grp.add_child(eye)
 
-		# Tail
-		var tail := MeshInstance3D.new()
-		tail.name = "Tail"
-		var tail_cyl := CylinderMesh.new()
-		tail_cyl.top_radius = 0.014
-		tail_cyl.bottom_radius = 0.032
-		tail_cyl.height = 0.44
-		tail.mesh = tail_cyl
-		tail.rotation.x = deg_to_rad(-72.0)
-		tail.position = Vector3(0.0, 0.15, 0.42)
-		tail.material_override = pink_mat
-		_body_node.add_child(tail)
+			var glint := MeshInstance3D.new()
+			var glint_sph := SphereMesh.new()
+			glint_sph.radius = 0.008
+			glint_sph.height = 0.016
+			glint_sph.radial_segments = 10
+			glint_sph.rings = 6
+			glint.mesh = glint_sph
+			glint.position = Vector3(side * 0.066, 0.038, -0.106)
+			glint.material_override = glint_mat
+			head_grp.add_child(glint)
 
-	# Translucent rescue cage shown when trapped in Co-op
+			for wi in 2:
+				var whisk := MeshInstance3D.new()
+				var wc := CylinderMesh.new()
+				wc.top_radius = 0.0025
+				wc.bottom_radius = 0.004
+				wc.height = 0.14
+				wc.radial_segments = 6
+				whisk.mesh = wc
+				whisk.position = Vector3(side * 0.085, -0.014 + float(wi) * 0.018, -0.155)
+				whisk.rotation = Vector3(0.0, side * 0.28, side * (PI * 0.5 + (0.14 if wi == 0 else -0.12)))
+				whisk.material_override = whisker_mat
+				head_grp.add_child(whisk)
+
+		# Curved multi-segment Tail (Node3D pivot named "Tail" for CharacterAnimator)
+		var tail_grp := Node3D.new()
+		tail_grp.name = "Tail"
+		tail_grp.position = Vector3(0.0, 0.13, 0.23)
+		tail_grp.rotation.x = deg_to_rad(-76.0)
+		_body_node.add_child(tail_grp)
+
+		var seg_r := [0.030, 0.023, 0.017, 0.011]
+		var seg_y := 0.065
+		var seg_z := 0.0
+		var seg_pitch := 0.0
+		for si in 4:
+			var seg := MeshInstance3D.new()
+			var scyl := CylinderMesh.new()
+			scyl.top_radius = seg_r[si] * 0.78
+			scyl.bottom_radius = seg_r[si]
+			scyl.height = 0.135
+			scyl.radial_segments = 12
+			seg.mesh = scyl
+			seg.position = Vector3(0.0, seg_y, seg_z)
+			seg.rotation.x = seg_pitch
+			seg.material_override = pink_mat
+			tail_grp.add_child(seg)
+			seg_pitch += 0.12
+			seg_y += 0.115 * cos(seg_pitch)
+			seg_z += 0.115 * sin(seg_pitch)
+
+	# 3D Barred Rescue Cage shown when trapped in Co-op
 	_cage_node = Node3D.new()
 	_cage_node.name = "TrappedCage"
 	_cage_node.visible = false
 	add_child(_cage_node)
 
-	var cage_mat := StandardMaterial3D.new()
-	cage_mat.albedo_color = Color(1.0, 0.30, 0.22, 0.42)
-	cage_mat.emission_enabled = true
-	cage_mat.emission = Color(1.0, 0.28, 0.18)
-	cage_mat.emission_energy_multiplier = 1.4
-	cage_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var cage_bar_mat := StandardMaterial3D.new()
+	cage_bar_mat.albedo_color = Color(0.95, 0.34, 0.24)
+	cage_bar_mat.metallic = 0.55
+	cage_bar_mat.roughness = 0.32
+	cage_bar_mat.emission_enabled = true
+	cage_bar_mat.emission = Color(1.0, 0.26, 0.18)
+	cage_bar_mat.emission_energy_multiplier = 1.15
 
-	var cage_shell := MeshInstance3D.new()
-	var cage_box := BoxMesh.new()
-	cage_box.size = Vector3(0.68, 0.62, 0.84)
-	cage_shell.mesh = cage_box
-	cage_shell.position.y = 0.31
-	cage_shell.material_override = cage_mat
-	_cage_node.add_child(cage_shell)
+	var cw := 0.34
+	var cd := 0.42
+	var ch := 0.62
+	for sx in [-cw, cw]:
+		for sz in [-cd, cd]:
+			var post := MeshInstance3D.new()
+			var pc := CylinderMesh.new()
+			pc.top_radius = 0.022
+			pc.bottom_radius = 0.022
+			pc.height = ch
+			pc.radial_segments = 10
+			post.mesh = pc
+			post.position = Vector3(sx, ch * 0.5, sz)
+			post.material_override = cage_bar_mat
+			_cage_node.add_child(post)
+
+	for bx in [-0.17, 0.0, 0.17]:
+		for sz in [-cd, cd]:
+			var bar := MeshInstance3D.new()
+			var bc := CylinderMesh.new()
+			bc.top_radius = 0.012
+			bc.bottom_radius = 0.012
+			bc.height = ch
+			bc.radial_segments = 8
+			bar.mesh = bc
+			bar.position = Vector3(bx, ch * 0.5, sz)
+			bar.material_override = cage_bar_mat
+			_cage_node.add_child(bar)
+
+	for bz in [-0.21, 0.0, 0.21]:
+		for sx in [-cw, cw]:
+			var bar := MeshInstance3D.new()
+			var bc := CylinderMesh.new()
+			bc.top_radius = 0.012
+			bc.bottom_radius = 0.012
+			bc.height = ch
+			bc.radial_segments = 8
+			bar.mesh = bc
+			bar.position = Vector3(sx, ch * 0.5, bz)
+			bar.material_override = cage_bar_mat
+			_cage_node.add_child(bar)
+
+	for ry in [0.03, ch]:
+		for sz in [-cd, cd]:
+			var rim_x := MeshInstance3D.new()
+			var rbm := BoxMesh.new()
+			rbm.size = Vector3(cw * 2.0 + 0.04, 0.035, 0.035)
+			rim_x.mesh = rbm
+			rim_x.position = Vector3(0.0, ry, sz)
+			rim_x.material_override = cage_bar_mat
+			_cage_node.add_child(rim_x)
+		for sx in [-cw, cw]:
+			var rim_z := MeshInstance3D.new()
+			var rbm := BoxMesh.new()
+			rbm.size = Vector3(0.035, 0.035, cd * 2.0 + 0.04)
+			rim_z.mesh = rbm
+			rim_z.position = Vector3(sx, ry, 0.0)
+			rim_z.material_override = cage_bar_mat
+			_cage_node.add_child(rim_z)

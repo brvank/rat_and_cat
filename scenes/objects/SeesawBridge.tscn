@@ -1,0 +1,115 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scripts/seesaw_bridge.gd" id="1_seesaw_bridge"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ssful_1"]
+noise_type = 1
+seed = 85001862
+frequency = 0.09
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="Gradient" id="Gradient_ssful_2"]
+colors = PackedColorArray(0.32, 0.35, 0.4, 1, 0.22, 0.25, 0.3, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ssful_3"]
+width = 192
+height = 192
+seamless = true
+color_ramp = SubResource("Gradient_ssful_2")
+noise = SubResource("FastNoiseLite_ssful_1")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ssful_4"]
+width = 192
+height = 192
+seamless = true
+as_normal_map = true
+bump_strength = 1.4
+noise = SubResource("FastNoiseLite_ssful_1")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ssful_5"]
+albedo_texture = SubResource("NoiseTexture2D_ssful_3")
+metallic = 0.65
+roughness = 0.35
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_ssful_4")
+uv1_triplanar = true
+uv1_scale = Vector3(1.6, 0.35, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ssplk_6"]
+albedo_color = Color(0.7, 0.74, 0.8, 1)
+metallic = 0.28
+roughness = 0.46
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ss_ful_7"]
+top_radius = 0.16
+bottom_radius = 0.16
+height = 1.59
+radial_segments = 20
+
+[sub_resource type="BoxMesh" id="BoxMesh_ss_plk_8"]
+size = Vector3(4.2, 0.14, 1.35)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ss_rail_9"]
+size = Vector3(4.2, 0.18, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ss_brk_10"]
+size = Vector3(0.42, 0.18, 1.43)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ss_col_11"]
+size = Vector3(4.2, 0.14, 1.35)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ss_det_12"]
+size = Vector3(2.016, 0.6, 1.35)
+
+[node name="SeesawBridge" type="Node3D"]
+script = ExtResource("1_seesaw_bridge")
+
+[node name="Fulcrum" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_ss_ful_7")
+material_override = SubResource("StandardMaterial3D_ssful_5")
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -0.18, 0)
+
+[node name="PlankBody" type="AnimatableBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+sync_to_physics = false
+
+[node name="PlankMesh" type="MeshInstance3D" parent="PlankBody"]
+mesh = SubResource("BoxMesh_ss_plk_8")
+material_override = SubResource("StandardMaterial3D_ssplk_6")
+
+[node name="RailNorth" type="MeshInstance3D" parent="PlankBody"]
+mesh = SubResource("BoxMesh_ss_rail_9")
+material_override = SubResource("StandardMaterial3D_ssful_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.648)
+
+[node name="RailSouth" type="MeshInstance3D" parent="PlankBody"]
+mesh = SubResource("BoxMesh_ss_rail_9")
+material_override = SubResource("StandardMaterial3D_ssful_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.648)
+
+[node name="CenterBracket" type="MeshInstance3D" parent="PlankBody"]
+mesh = SubResource("BoxMesh_ss_brk_10")
+material_override = SubResource("StandardMaterial3D_ssful_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlankBody"]
+shape = SubResource("BoxShape3D_ss_col_11")
+
+[node name="LeftDetector" type="Area3D" parent="PlankBody"]
+collision_layer = 32
+collision_mask = 6
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, 0.35, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlankBody/LeftDetector"]
+shape = SubResource("BoxShape3D_ss_det_12")
+
+[node name="RightDetector" type="Area3D" parent="PlankBody"]
+collision_layer = 32
+collision_mask = 6
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, 0.35, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlankBody/RightDetector"]
+shape = SubResource("BoxShape3D_ss_det_12")

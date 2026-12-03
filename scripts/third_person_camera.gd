@@ -37,7 +37,7 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 68.0
 	_camera.near = 0.08
-	_camera.far = 80.0
+	_camera.far = 140.0
 	_spring_arm.add_child(_camera)
 	_apply_rotation()
 

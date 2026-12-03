@@ -1,6 +1,8 @@
 class_name CatCharacter
 extends CharacterBody3D
 
+const ProceduralMaterials := preload("res://scripts/procedural_materials.gd")
+
 signal rat_caught
 signal rat_caught_target(rat: RatCharacter)
 signal pounce_started
@@ -74,32 +76,70 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.25
 
-	var col := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.54
-	shape.height = 1.16
-	col.shape = shape
-	col.position.y = 0.58
-	add_child(col)
+	if has_node("CollisionShape3D") and has_node("VisualRoot"):
+		_visual_root = $VisualRoot as Node3D
+		_body_node = _visual_root.get_node_or_null("BodyPose") as Node3D
+		var custom_rig := AssetLibrary.instantiate_character_model("cat", custom_model_scene, custom_model_path)
+		if custom_rig != null:
+			if _body_node != null:
+				_body_node.queue_free()
+			custom_rig.name = "CustomCatModel"
+			_visual_root.add_child(custom_rig)
+			_body_node = custom_rig
+		else:
+			var torso_cap := _visual_root.get_node_or_null("BodyPose/Torso/TorsoCapsule") as MeshInstance3D
+			if torso_cap != null and torso_cap.material_override is StandardMaterial3D:
+				_fur_mat = (torso_cap.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var base_fur := ProceduralMaterials.make_fur_mat("cat_fur_tex", Color(0.84, 0.84, 0.86), Color(1.0, 1.0, 1.0), 0.68)
+				_fur_mat.albedo_texture = base_fur.albedo_texture
+				_fur_mat.normal_enabled = base_fur.normal_enabled
+				_fur_mat.normal_texture = base_fur.normal_texture
+				_fur_mat.normal_scale = base_fur.normal_scale
+				_fur_mat.uv1_triplanar = true
+				_fur_mat.uv1_scale = base_fur.uv1_scale
+				_apply_fur_mat_recursive(_body_node, torso_cap.material_override, _fur_mat)
+	else:
+		var col := CollisionShape3D.new()
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.54
+		shape.height = 1.16
+		col.shape = shape
+		col.position.y = 0.58
+		add_child(col)
 
-	_build_visual_mesh()
+		_build_visual_mesh()
 
-	animator = CharacterAnimator.new()
-	animator.name = "CharacterAnimator"
+	animator = get_node_or_null("CharacterAnimator") as CharacterAnimator
+	if animator == null:
+		animator = CharacterAnimator.new()
+		animator.name = "CharacterAnimator"
+		add_child(animator)
 	animator.walk_reference_speed = PATROL_SPEED
 	animator.run_reference_speed = CHASE_SPEED
-	add_child(animator)
 	animator.configure(_visual_root, _body_node, false, animation_overrides)
 
-	camera_rig = ThirdPersonCamera.new()
-	camera_rig.name = "CameraRig"
+	camera_rig = get_node_or_null("CameraRig") as ThirdPersonCamera
+	if camera_rig == null:
+		camera_rig = ThirdPersonCamera.new()
+		camera_rig.name = "CameraRig"
+		add_child(camera_rig)
 	camera_rig.base_height = 1.05
 	camera_rig.spring_length = 4.2
 	camera_rig.min_pitch_deg = -50.0
 	camera_rig.max_pitch_deg = 25.0
 	camera_rig.input_reader = input_reader
-	add_child(camera_rig)
 	camera_rig.set_active(is_player)
+
+
+func _apply_fur_mat_recursive(node: Node, target_mat: Material, replacement: Material) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.material_override == target_mat:
+			mi.material_override = replacement
+	for ch in node.get_children():
+		_apply_fur_mat_recursive(ch, target_mat, replacement)
 
 
 func configure(player_controlled: bool, spawn_pos: Vector3, rats: Array, p_slot: int = 1, p_coop: bool = false) -> void:
@@ -402,48 +442,116 @@ func _build_visual_mesh() -> void:
 	_body_node.name = "BodyPose"
 	_visual_root.add_child(_body_node)
 
-	_fur_mat = StandardMaterial3D.new()
+	var base_fur := ProceduralMaterials.make_fur_mat("cat_fur_tex", Color(0.84, 0.84, 0.86), Color(1.0, 1.0, 1.0), 0.68)
+	_fur_mat = base_fur.duplicate() as StandardMaterial3D
 	_fur_mat.albedo_color = Color(0.86, 0.45, 0.16)
-	_fur_mat.roughness = 0.65
 
-	var belly_mat := StandardMaterial3D.new()
-	belly_mat.albedo_color = Color(0.95, 0.82, 0.65)
-	belly_mat.roughness = 0.72
+	var stripe_mat := ProceduralMaterials.make_fur_mat("cat_stripe_tex", Color(0.28, 0.14, 0.06), Color(0.38, 0.20, 0.08), 0.72)
+
+	var belly_mat := ProceduralMaterials.make_fur_mat("cat_belly_tex", Color(0.92, 0.80, 0.64), Color(0.98, 0.90, 0.78), 0.74)
 
 	var collar_mat := StandardMaterial3D.new()
-	collar_mat.albedo_color = Color(0.85, 0.16, 0.22)
-	collar_mat.roughness = 0.4
+	collar_mat.albedo_color = Color(0.86, 0.14, 0.20)
+	collar_mat.roughness = 0.35
+
+	var bell_mat := StandardMaterial3D.new()
+	bell_mat.albedo_color = Color(0.96, 0.80, 0.26)
+	bell_mat.metallic = 0.88
+	bell_mat.roughness = 0.22
 
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.albedo_color = Color(0.75, 0.98, 0.25)
 	eye_mat.emission_enabled = true
 	eye_mat.emission = Color(0.65, 0.95, 0.15)
-	eye_mat.emission_energy_multiplier = 1.6
+	eye_mat.emission_energy_multiplier = 1.65
+
+	var pupil_mat := StandardMaterial3D.new()
+	pupil_mat.albedo_color = Color(0.04, 0.04, 0.05)
+	pupil_mat.roughness = 0.1
+
+	var ear_pink_mat := StandardMaterial3D.new()
+	ear_pink_mat.albedo_color = Color(0.92, 0.64, 0.68)
+	ear_pink_mat.roughness = 0.58
 
 	var nose_mat := StandardMaterial3D.new()
-	nose_mat.albedo_color = Color(0.22, 0.12, 0.12)
+	nose_mat.albedo_color = Color(0.26, 0.12, 0.14)
+	nose_mat.roughness = 0.25
 
-	# Torso (cuboid)
-	var torso := MeshInstance3D.new()
-	torso.name = "Torso"
-	var torso_box := BoxMesh.new()
-	torso_box.size = Vector3(0.58, 0.46, 0.94)
-	torso.mesh = torso_box
-	torso.position = Vector3(0.0, 0.52, 0.08)
-	torso.material_override = _fur_mat
-	_body_node.add_child(torso)
+	var whisker_mat := StandardMaterial3D.new()
+	whisker_mat.albedo_color = Color(0.95, 0.94, 0.92)
+	whisker_mat.roughness = 0.4
 
-	# Chest patch
+	# Sculpted Feline Torso (Node3D pivot named "Torso" for CharacterAnimator)
+	var torso_grp := Node3D.new()
+	torso_grp.name = "Torso"
+	torso_grp.position = Vector3(0.0, 0.52, 0.08)
+	_body_node.add_child(torso_grp)
+
+	var torso_cap := MeshInstance3D.new()
+	var tcap := CapsuleMesh.new()
+	tcap.radius = 0.24
+	tcap.height = 1.02
+	tcap.radial_segments = 24
+	tcap.rings = 10
+	torso_cap.mesh = tcap
+	torso_cap.rotation.x = PI * 0.5
+	torso_cap.scale = Vector3(1.12, 1.0, 0.92)
+	torso_cap.material_override = _fur_mat
+	torso_grp.add_child(torso_cap)
+
+	var hip_sph := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.25
+	hs.height = 0.48
+	hs.radial_segments = 24
+	hs.rings = 12
+	hip_sph.mesh = hs
+	hip_sph.scale = Vector3(1.06, 0.94, 1.12)
+	hip_sph.position = Vector3(0.0, 0.01, 0.22)
+	hip_sph.material_override = _fur_mat
+	torso_grp.add_child(hip_sph)
+
+	var belly_under := MeshInstance3D.new()
+	var bsph := SphereMesh.new()
+	bsph.radius = 0.20
+	bsph.height = 0.36
+	bsph.radial_segments = 20
+	bsph.rings = 10
+	belly_under.mesh = bsph
+	belly_under.scale = Vector3(0.95, 0.65, 1.85)
+	belly_under.position = Vector3(0.0, -0.09, -0.02)
+	belly_under.material_override = belly_mat
+	torso_grp.add_child(belly_under)
+
+	# Tabby dorsal stripes
+	for sz in [-0.14, 0.08, 0.28]:
+		var stripe := MeshInstance3D.new()
+		var st_torus := CylinderMesh.new()
+		st_torus.top_radius = 0.246
+		st_torus.bottom_radius = 0.246
+		st_torus.height = 0.075
+		st_torus.radial_segments = 24
+		stripe.mesh = st_torus
+		stripe.rotation.x = PI * 0.5
+		stripe.scale = Vector3(1.08, 1.0, 0.94)
+		stripe.position = Vector3(0.0, 0.04, sz)
+		stripe.material_override = stripe_mat
+		torso_grp.add_child(stripe)
+
+	# Chest ruff
 	var chest := MeshInstance3D.new()
 	var chest_sph := SphereMesh.new()
-	chest_sph.radius = 0.23
-	chest_sph.height = 0.46
+	chest_sph.radius = 0.22
+	chest_sph.height = 0.44
+	chest_sph.radial_segments = 22
+	chest_sph.rings = 12
 	chest.mesh = chest_sph
-	chest.position = Vector3(0.0, 0.48, -0.32)
+	chest.scale = Vector3(1.0, 1.05, 0.95)
+	chest.position = Vector3(0.0, 0.49, -0.34)
 	chest.material_override = belly_mat
 	_body_node.add_child(chest)
 
-	# 4 Legs (cylinders)
+	# 4 Articulated Legs (upper limb + tapered foreleg + cream paw mitten)
 	var leg_offsets := [
 		Vector3(-0.20, 0.20, -0.26),
 		Vector3(0.20, 0.20, -0.26),
@@ -451,30 +559,70 @@ func _build_visual_mesh() -> void:
 		Vector3(0.20, 0.20, 0.40),
 	]
 	for i in leg_offsets.size():
-		var leg := MeshInstance3D.new()
-		leg.name = "Leg%d" % i
-		var leg_cyl := CylinderMesh.new()
-		leg_cyl.top_radius = 0.085
-		leg_cyl.bottom_radius = 0.075
-		leg_cyl.height = 0.40
-		leg.mesh = leg_cyl
-		leg.position = leg_offsets[i]
-		leg.material_override = _fur_mat
-		_body_node.add_child(leg)
+		var leg_grp := Node3D.new()
+		leg_grp.name = "Leg%d" % i
+		leg_grp.position = leg_offsets[i]
+		_body_node.add_child(leg_grp)
 
-	# Collar
+		var thigh := MeshInstance3D.new()
+		var tsph := SphereMesh.new()
+		tsph.radius = 0.115 if i >= 2 else 0.10
+		tsph.height = 0.26
+		tsph.radial_segments = 18
+		tsph.rings = 10
+		thigh.mesh = tsph
+		thigh.position = Vector3(0.0, 0.12, 0.02 if i >= 2 else 0.0)
+		thigh.material_override = _fur_mat
+		leg_grp.add_child(thigh)
+
+		var shin := MeshInstance3D.new()
+		var leg_cyl := CylinderMesh.new()
+		leg_cyl.top_radius = 0.080
+		leg_cyl.bottom_radius = 0.064
+		leg_cyl.height = 0.28
+		leg_cyl.radial_segments = 16
+		shin.mesh = leg_cyl
+		shin.position = Vector3(0.0, -0.02, 0.0)
+		shin.material_override = _fur_mat
+		leg_grp.add_child(shin)
+
+		var paw := MeshInstance3D.new()
+		var psph := SphereMesh.new()
+		psph.radius = 0.078
+		psph.height = 0.11
+		psph.radial_segments = 16
+		psph.rings = 8
+		paw.mesh = psph
+		paw.scale = Vector3(1.0, 0.65, 1.32)
+		paw.position = Vector3(0.0, -0.155, -0.03)
+		paw.material_override = belly_mat
+		leg_grp.add_child(paw)
+
+	# Collar + Golden Bell
 	var collar := MeshInstance3D.new()
-	var collar_cyl := CylinderMesh.new()
-	collar_cyl.top_radius = 0.22
-	collar_cyl.bottom_radius = 0.24
-	collar_cyl.height = 0.10
-	collar.mesh = collar_cyl
-	collar.position = Vector3(0.0, 0.66, -0.36)
+	var collar_torus := TorusMesh.new()
+	collar_torus.inner_radius = 0.19
+	collar_torus.outer_radius = 0.255
+	collar_torus.rings = 24
+	collar_torus.ring_segments = 12
+	collar.mesh = collar_torus
+	collar.position = Vector3(0.0, 0.67, -0.37)
 	collar.rotation.x = deg_to_rad(30.0)
 	collar.material_override = collar_mat
 	_body_node.add_child(collar)
 
-	# Head group (Head + Nose + Ears + Eyes)
+	var bell := MeshInstance3D.new()
+	var bell_sph := SphereMesh.new()
+	bell_sph.radius = 0.055
+	bell_sph.height = 0.11
+	bell_sph.radial_segments = 16
+	bell_sph.rings = 10
+	bell.mesh = bell_sph
+	bell.position = Vector3(0.0, 0.56, -0.52)
+	bell.material_override = bell_mat
+	_body_node.add_child(bell)
+
+	# Head group (Cranium + Cheek Puffs + Muzzle + Nose + Whiskers + Inner/Outer Ears + Slit-Pupil Eyes)
 	var head_grp := Node3D.new()
 	head_grp.name = "Head"
 	head_grp.position = Vector3(0.0, 0.80, -0.48)
@@ -483,52 +631,150 @@ func _build_visual_mesh() -> void:
 	var head := MeshInstance3D.new()
 	var head_sph := SphereMesh.new()
 	head_sph.radius = 0.27
-	head_sph.height = 0.52
+	head_sph.height = 0.50
+	head_sph.radial_segments = 28
+	head_sph.rings = 16
 	head.mesh = head_sph
+	head.scale = Vector3(1.06, 0.96, 1.02)
 	head.material_override = _fur_mat
 	head_grp.add_child(head)
+
+	# Chin
+	var chin := MeshInstance3D.new()
+	var chin_sph := SphereMesh.new()
+	chin_sph.radius = 0.085
+	chin_sph.height = 0.12
+	chin_sph.radial_segments = 16
+	chin_sph.rings = 8
+	chin.mesh = chin_sph
+	chin.position = Vector3(0.0, -0.13, -0.20)
+	chin.material_override = belly_mat
+	head_grp.add_child(chin)
 
 	# Nose
 	var nose := MeshInstance3D.new()
 	var nose_sph := SphereMesh.new()
-	nose_sph.radius = 0.045
-	nose_sph.height = 0.09
+	nose_sph.radius = 0.044
+	nose_sph.height = 0.075
+	nose_sph.radial_segments = 16
+	nose_sph.rings = 10
 	nose.mesh = nose_sph
-	nose.position = Vector3(0.0, -0.03, -0.26)
+	nose.scale = Vector3(1.15, 0.85, 0.85)
+	nose.position = Vector3(0.0, -0.028, -0.278)
 	nose.material_override = nose_mat
 	head_grp.add_child(nose)
 
-	# Pointed Cone Ears & Glowing Eyes
+	# Ears (outer + pink inner), Cheek Muzzle Pads, Eyes (iris + slit pupil), Whiskers
 	for side in [-1.0, 1.0]:
+		var muzzle := MeshInstance3D.new()
+		var msph := SphereMesh.new()
+		msph.radius = 0.088
+		msph.height = 0.14
+		msph.radial_segments = 18
+		msph.rings = 10
+		muzzle.mesh = msph
+		muzzle.position = Vector3(side * 0.068, -0.068, -0.225)
+		muzzle.material_override = belly_mat
+		head_grp.add_child(muzzle)
+
+		var cheek_tuft := MeshInstance3D.new()
+		var cts := SphereMesh.new()
+		cts.radius = 0.115
+		cts.height = 0.18
+		cts.radial_segments = 18
+		cts.rings = 10
+		cheek_tuft.mesh = cts
+		cheek_tuft.scale = Vector3(1.1, 0.78, 0.85)
+		cheek_tuft.position = Vector3(side * 0.17, -0.05, -0.04)
+		cheek_tuft.material_override = _fur_mat
+		head_grp.add_child(cheek_tuft)
+
 		var ear := MeshInstance3D.new()
 		var ear_cone := CylinderMesh.new()
-		ear_cone.top_radius = 0.012
-		ear_cone.bottom_radius = 0.11
-		ear_cone.height = 0.24
+		ear_cone.top_radius = 0.014
+		ear_cone.bottom_radius = 0.118
+		ear_cone.height = 0.25
+		ear_cone.radial_segments = 18
 		ear.mesh = ear_cone
-		ear.position = Vector3(side * 0.16, 0.28, 0.02)
-		ear.rotation.z = -side * 0.16
+		ear.scale = Vector3(1.0, 1.0, 0.72)
+		ear.position = Vector3(side * 0.165, 0.275, 0.02)
+		ear.rotation.z = -side * 0.18
 		ear.material_override = _fur_mat
 		head_grp.add_child(ear)
 
+		var ear_in := MeshInstance3D.new()
+		var eic := CylinderMesh.new()
+		eic.top_radius = 0.008
+		eic.bottom_radius = 0.075
+		eic.height = 0.18
+		eic.radial_segments = 14
+		ear_in.mesh = eic
+		ear_in.scale = Vector3(1.0, 1.0, 0.45)
+		ear_in.position = Vector3(side * 0.162, 0.258, -0.015)
+		ear_in.rotation.z = -side * 0.18
+		ear_in.material_override = ear_pink_mat
+		head_grp.add_child(ear_in)
+
 		var eye := MeshInstance3D.new()
 		var eye_sph := SphereMesh.new()
-		eye_sph.radius = 0.045
-		eye_sph.height = 0.09
+		eye_sph.radius = 0.052
+		eye_sph.height = 0.095
+		eye_sph.radial_segments = 18
+		eye_sph.rings = 10
 		eye.mesh = eye_sph
-		eye.position = Vector3(side * 0.11, 0.04, -0.22)
+		eye.scale = Vector3(1.0, 1.0, 0.65)
+		eye.position = Vector3(side * 0.115, 0.045, -0.228)
 		eye.material_override = eye_mat
 		head_grp.add_child(eye)
 
-	# Upright Tail
-	var tail := MeshInstance3D.new()
-	tail.name = "Tail"
-	var tail_cyl := CylinderMesh.new()
-	tail_cyl.top_radius = 0.045
-	tail_cyl.bottom_radius = 0.075
-	tail_cyl.height = 0.75
-	tail.mesh = tail_cyl
-	tail.rotation.x = deg_to_rad(-38.0)
-	tail.position = Vector3(0.0, 0.84, 0.72)
-	tail.material_override = _fur_mat
-	_body_node.add_child(tail)
+		var pupil := MeshInstance3D.new()
+		var ps := SphereMesh.new()
+		ps.radius = 0.028
+		ps.height = 0.078
+		ps.radial_segments = 12
+		ps.rings = 8
+		pupil.mesh = ps
+		pupil.scale = Vector3(0.45, 1.0, 0.5)
+		pupil.position = Vector3(side * 0.117, 0.045, -0.256)
+		pupil.material_override = pupil_mat
+		head_grp.add_child(pupil)
+
+		for wi in 3:
+			var whisk := MeshInstance3D.new()
+			var wc := CylinderMesh.new()
+			wc.top_radius = 0.003
+			wc.bottom_radius = 0.005
+			wc.height = 0.24
+			wc.radial_segments = 6
+			whisk.mesh = wc
+			whisk.position = Vector3(side * 0.16, -0.068 + float(wi - 1) * 0.022, -0.225)
+			whisk.rotation = Vector3(0.0, side * 0.22, side * (PI * 0.5 + float(wi - 1) * 0.14))
+			whisk.material_override = whisker_mat
+			head_grp.add_child(whisk)
+
+	# Curved multi-segment Tail with cream tip (Node3D pivot named "Tail" for CharacterAnimator)
+	var tail_grp := Node3D.new()
+	tail_grp.name = "Tail"
+	tail_grp.position = Vector3(0.0, 0.58, 0.50)
+	tail_grp.rotation.x = deg_to_rad(-34.0)
+	_body_node.add_child(tail_grp)
+
+	var tr := [0.072, 0.062, 0.052, 0.042]
+	var ty := 0.10
+	var tz := 0.0
+	var tpitch := 0.0
+	for si in 4:
+		var seg := MeshInstance3D.new()
+		var scyl := CylinderMesh.new()
+		scyl.top_radius = tr[si] * 0.86
+		scyl.bottom_radius = tr[si]
+		scyl.height = 0.22
+		scyl.radial_segments = 16
+		seg.mesh = scyl
+		seg.position = Vector3(0.0, ty, tz)
+		seg.rotation.x = tpitch
+		seg.material_override = belly_mat if si == 3 else _fur_mat
+		tail_grp.add_child(seg)
+		tpitch -= 0.18
+		ty += 0.185 * cos(tpitch)
+		tz += 0.185 * sin(tpitch)

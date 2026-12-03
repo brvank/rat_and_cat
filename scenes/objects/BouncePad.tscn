@@ -1,0 +1,78 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/bounce_pad.gd" id="1_bounce_pad"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bpcol_1"]
+size = Vector3(1.6, 0.71, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bpbase_2"]
+albedo_color = Color(0.24, 0.26, 0.3, 1)
+metallic = 0.65
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bpcush_3"]
+albedo_color = Color(0.95, 0.84, 0.22, 1)
+metallic = 0.05
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bpring_4"]
+albedo_color = Color(0.98, 0.9, 0.45, 1)
+roughness = 0.3
+emission_enabled = true
+emission = Color(0.96, 0.88, 0.4, 1)
+emission_energy_multiplier = 1.1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_bp_base_5"]
+top_radius = 0.768
+bottom_radius = 0.832
+height = 0.13
+radial_segments = 24
+
+[sub_resource type="TorusMesh" id="TorusMesh_bp_coil_6"]
+inner_radius = 0.448
+outer_radius = 0.608
+rings = 24
+ring_segments = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_bp_cap_7"]
+top_radius = 0.736
+bottom_radius = 0.784
+height = 0.2
+radial_segments = 24
+
+[sub_resource type="TorusMesh" id="TorusMesh_bp_ring_8"]
+inner_radius = 0.384
+outer_radius = 0.544
+rings = 24
+ring_segments = 8
+
+[node name="BouncePad" type="Area3D"]
+collision_layer = 32
+collision_mask = 6
+script = ExtResource("1_bounce_pad")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_bpcol_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.33, 0)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="BasePlate" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("CylinderMesh_bp_base_5")
+material_override = SubResource("StandardMaterial3D_bpbase_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.065, 0)
+
+[node name="Coil" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("TorusMesh_bp_coil_6")
+material_override = SubResource("StandardMaterial3D_bpbase_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.158, 0)
+
+[node name="Cushion" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("CylinderMesh_bp_cap_7")
+material_override = SubResource("StandardMaterial3D_bpcush_3")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.259, 0)
+
+[node name="GlowRing" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("TorusMesh_bp_ring_8")
+material_override = SubResource("StandardMaterial3D_bpring_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.375, 0)

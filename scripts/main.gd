@@ -5,6 +5,8 @@ enum GameState { MENU, PLAYING, PAUSED, MATCH_END }
 
 const ROUND_DURATION := 60.0 # 1:00 match length
 const EXIT_AUTO_UNLOCK_TIME := 8.0 # Final 8s (after 52s elapsed) unlocks exit automatically
+const RAT_SCENE := preload("res://scenes/characters/Rat.tscn")
+const CAT_SCENE := preload("res://scenes/characters/Cat.tscn")
 
 var _state: GameState = GameState.MENU
 var _player_role: String = "rat"
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_menu_camera = Camera3D.new()
 	_menu_camera.name = "MenuCamera"
 	_menu_camera.fov = 62.0
+	_menu_camera.far = 140.0
 	_menu_camera.current = true
 	add_child(_menu_camera)
 
@@ -131,10 +134,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if _state == GameState.MENU:
-		_menu_cam_angle += delta * 0.16
-		var cam_pos := Vector3(cos(_menu_cam_angle) * 11.5, 5.4, sin(_menu_cam_angle) * 10.0)
+		_menu_cam_angle += delta * 0.14
+		var cam_pos := Vector3(cos(_menu_cam_angle) * 16.5, 6.8, sin(_menu_cam_angle) * 14.0)
 		_menu_camera.global_position = cam_pos
-		_menu_camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
+		_menu_camera.look_at(Vector3(0.0, 1.4, 0.0), Vector3.UP)
 		return
 
 	if _state != GameState.PLAYING:
@@ -206,15 +209,20 @@ func _process(delta: float) -> void:
 
 
 func _load_map(map_id: String) -> void:
-	_selected_map_id = map_id
+	_selected_map_id = map_id if MapBuilder.MAP_SCENES.has(map_id) else "kitchen"
 	if _map != null and is_instance_valid(_map):
 		remove_child(_map)
 		_map.queue_free()
 		_map = null
 
-	_map = MapBuilder.new()
+	var scene_path: String = MapBuilder.MAP_SCENES.get(_selected_map_id, "res://scenes/maps/KitchenMap.tscn")
+	var map_scene := load(scene_path) as PackedScene
+	if map_scene != null:
+		_map = map_scene.instantiate() as MapBuilder
+	if _map == null:
+		_map = MapBuilder.new()
+		_map.setup_map(_selected_map_id)
 	_map.name = "ActiveMap"
-	_map.setup_map(map_id)
 	_map.clutter_sound_ping.connect(_on_clutter_ping)
 	_map.platform_sound_ping.connect(_on_platform_sound_ping)
 	add_child(_map)
@@ -266,7 +274,7 @@ func _create_subviewport_pane() -> Array:
 	var cam := Camera3D.new()
 	cam.fov = 68.0
 	cam.near = 0.08
-	cam.far = 80.0
+	cam.far = 140.0
 	cam.current = true
 	sv.add_child(cam)
 
@@ -379,7 +387,7 @@ func _start_match(role: String, coop: bool) -> void:
 
 
 func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vents: Array, slot: int, coop: bool) -> RatCharacter:
-	var r := RatCharacter.new()
+	var r := RAT_SCENE.instantiate() as RatCharacter
 	r.name = node_name
 	_actors_root.add_child(r)
 	r.touch_controls = _touch_controls if (is_pl and slot == 1 and not coop) else null
@@ -395,7 +403,7 @@ func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vents: Array
 
 
 func _spawn_cat(node_name: String, is_pl: bool, spawn_pos: Vector3, rat_list: Array, slot: int, coop: bool) -> CatCharacter:
-	var c := CatCharacter.new()
+	var c := CAT_SCENE.instantiate() as CatCharacter
 	c.name = node_name
 	_actors_root.add_child(c)
 	c.touch_controls = _touch_controls if (is_pl and slot == 1 and not coop) else null
@@ -662,8 +670,8 @@ func _compute_cat_sense_estimate(cat_pos: Vector3) -> Dictionary:
 	var angle := randf() * TAU
 	var offset := Vector3(cos(angle), 0.0, sin(angle)) * randf_range(err_min, err_max)
 	var est_pos := target_rat.global_position + offset
-	est_pos.x = clampf(est_pos.x, -13.2, 13.2)
-	est_pos.z = clampf(est_pos.z, -11.2, 11.2)
+	est_pos.x = clampf(est_pos.x, -(MapBuilder.ARENA_HALF_W - 0.8), MapBuilder.ARENA_HALF_W - 0.8)
+	est_pos.z = clampf(est_pos.z, -(MapBuilder.ARENA_HALF_D - 0.8), MapBuilder.ARENA_HALF_D - 0.8)
 	return {"est_pos": est_pos, "ring_radius": ring_radius}
 
 

@@ -1,0 +1,58 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/clutter_prop.gd" id="1_clutter_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mrb_1"]
+albedo_color = Color(0.25, 0.82, 0.55, 1)
+metallic = 0.15
+roughness = 0.08
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mbnd_2"]
+albedo_color = Color(0.7, 0.94, 0.8, 1)
+roughness = 0.1
+
+[sub_resource type="SphereMesh" id="SphereMesh_mrb_3"]
+radius = 0.13
+height = 0.26
+radial_segments = 24
+rings = 14
+
+[sub_resource type="TorusMesh" id="TorusMesh_mbnd_4"]
+inner_radius = 0.095
+outer_radius = 0.133
+rings = 22
+ring_segments = 8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_mrbcol_5"]
+radius = 0.13
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sens_6"]
+radius = 0.25
+
+[node name="ClutterMarble" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 17
+mass = 0.12
+linear_damp = 1.6
+angular_damp = 1.6
+script = ExtResource("1_clutter_prop")
+prop_kind = 1
+
+[node name="PrimaryMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_mrb_3")
+material_override = SubResource("StandardMaterial3D_mrb_1")
+
+[node name="Band" type="MeshInstance3D" parent="."]
+mesh = SubResource("TorusMesh_mbnd_4")
+material_override = SubResource("StandardMaterial3D_mbnd_2")
+transform = Transform3D(0.921061, 0.219882, 0.321401, 0, 0.825336, -0.564642, -0.389418, 0.52007, 0.760184, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_mrbcol_5")
+
+[node name="BumpSensor" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BumpSensor"]
+shape = SubResource("SphereShape3D_sens_6")

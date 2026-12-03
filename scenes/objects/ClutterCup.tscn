@@ -1,0 +1,80 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/clutter_prop.gd" id="1_clutter_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cup_1"]
+albedo_color = Color(0.85, 0.28, 0.22, 1)
+roughness = 0.34
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cof_2"]
+albedo_color = Color(0.18, 0.1, 0.06, 1)
+roughness = 0.12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cup_3"]
+top_radius = 0.16
+bottom_radius = 0.12
+height = 0.34
+radial_segments = 24
+
+[sub_resource type="TorusMesh" id="TorusMesh_rim_4"]
+inner_radius = 0.135
+outer_radius = 0.168
+rings = 24
+ring_segments = 10
+
+[sub_resource type="TorusMesh" id="TorusMesh_hdl_5"]
+inner_radius = 0.062
+outer_radius = 0.095
+rings = 18
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cof_6"]
+top_radius = 0.138
+bottom_radius = 0.138
+height = 0.02
+radial_segments = 20
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_cupcol_7"]
+radius = 0.16
+height = 0.34
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sens_8"]
+radius = 0.3
+
+[node name="ClutterCup" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 17
+mass = 0.22
+linear_damp = 1.6
+angular_damp = 1.6
+script = ExtResource("1_clutter_prop")
+prop_kind = 0
+
+[node name="PrimaryMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_cup_3")
+material_override = SubResource("StandardMaterial3D_cup_1")
+
+[node name="Rim" type="MeshInstance3D" parent="."]
+mesh = SubResource("TorusMesh_rim_4")
+material_override = SubResource("StandardMaterial3D_cup_1")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.165, 0)
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+mesh = SubResource("TorusMesh_hdl_5")
+material_override = SubResource("StandardMaterial3D_cup_1")
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.15, 0.02, 0)
+
+[node name="Coffee" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_cof_6")
+material_override = SubResource("StandardMaterial3D_cof_2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.145, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CylinderShape3D_cupcol_7")
+
+[node name="BumpSensor" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BumpSensor"]
+shape = SubResource("SphereShape3D_sens_8")

@@ -1,0 +1,56 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/clutter_prop.gd" id="1_clutter_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ball_1"]
+albedo_color = Color(0.88, 0.3, 0.24, 1)
+roughness = 0.38
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bstp_2"]
+albedo_color = Color(0.96, 0.96, 0.98, 1)
+roughness = 0.42
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball_3"]
+radius = 0.22
+height = 0.44
+radial_segments = 24
+rings = 14
+
+[sub_resource type="TorusMesh" id="TorusMesh_bstp_4"]
+inner_radius = 0.195
+outer_radius = 0.224
+rings = 24
+ring_segments = 8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_balcol_5"]
+radius = 0.22
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sens_6"]
+radius = 0.34
+
+[node name="ClutterBall" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 17
+mass = 0.18
+linear_damp = 1.6
+angular_damp = 1.6
+script = ExtResource("1_clutter_prop")
+prop_kind = 4
+
+[node name="PrimaryMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_ball_3")
+material_override = SubResource("StandardMaterial3D_ball_1")
+
+[node name="Stripe" type="MeshInstance3D" parent="."]
+mesh = SubResource("TorusMesh_bstp_4")
+material_override = SubResource("StandardMaterial3D_bstp_2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_balcol_5")
+
+[node name="BumpSensor" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BumpSensor"]
+shape = SubResource("SphereShape3D_sens_6")
