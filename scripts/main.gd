@@ -38,6 +38,8 @@ var _cats: Array[CatCharacter] = []
 var _cat_ai: CatAI
 var _rat_ai: RatAI
 var _lan: LanPvPManager
+var _lives_manager: LivesManager
+var _admob: AdMobManager
 var _is_pvp: bool = false
 var _pvp_host_role: String = "rat"
 var _camp_timer: float = 0.0
@@ -86,6 +88,8 @@ func _ready() -> void:
 	_hud.touch_mode_cycled.connect(_on_touch_mode_cycled)
 	_hud.music_toggled.connect(_on_music_toggled)
 	_hud.sfx_toggled.connect(_on_sfx_toggled)
+	_hud.refill_lives_ad_requested.connect(_on_refill_lives_ad_requested)
+	_hud.privacy_options_requested.connect(_on_privacy_options_requested)
 	_hud.pvp_lobby_requested.connect(_on_pvp_lobby_requested)
 	_hud.pvp_host_requested.connect(_on_pvp_host_requested)
 	_hud.pvp_host_role_toggled.connect(_on_pvp_host_role_toggled)
@@ -115,6 +119,23 @@ func _ready() -> void:
 	)
 	add_child(_touch_controls)
 
+	_lives_manager = LivesManager.new()
+	_lives_manager.name = "LivesManager"
+	_lives_manager.lives_changed.connect(_on_lives_changed)
+	_lives_manager.life_restored_by_timer.connect(_on_life_restored_by_timer)
+	add_child(_lives_manager)
+
+	_admob = AdMobManager.new()
+	_admob.name = "AdMobManager"
+	_admob.ad_availability_changed.connect(_on_ad_availability_changed)
+	_admob.rewarded_ad_started.connect(_on_rewarded_ad_started)
+	_admob.reward_earned.connect(_on_reward_earned)
+	_admob.rewarded_ad_finished.connect(_on_rewarded_ad_finished)
+	_admob.privacy_options_changed.connect(_on_privacy_options_changed)
+	add_child(_admob)
+
+	_hud.set_lives_state(_lives_manager.lives, LivesManager.MAX_LIVES, _lives_manager.get_seconds_until_next_life())
+	_hud.set_ad_state(_admob.is_ad_ready(), "Loading ad..." if _admob.is_sdk_supported() else "Ads unavailable on this platform", _admob.is_sdk_supported())
 	_hud.set_touch_mode_label(_touch_mode)
 	_hud.set_audio_labels(_sfx.music_enabled, _sfx.sfx_enabled)
 	_hud.set_selected_map(_selected_map_id)
@@ -302,6 +323,10 @@ func _enter_menu() -> void:
 
 
 func _start_match(role: String, coop: bool) -> void:
+	if _lives_manager != null and not _lives_manager.consume_life():
+		_sfx.play("warning", -2.0)
+		_hud.show_out_of_lives(true)
+		return
 	get_tree().paused = false
 	_is_pvp = false
 	_hud.set_pvp_session_flags(false, false)
@@ -863,6 +888,10 @@ func _on_resume_requested() -> void:
 func _on_rematch_requested() -> void:
 	if _is_pvp:
 		if _lan.is_host and _lan.has_opponent():
+			if _lives_manager != null and not _lives_manager.has_life():
+				_sfx.play("warning", -2.0)
+				_hud.show_out_of_lives(true)
+				return
 			_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
 		return
 	_start_match(_player_role, _is_coop)
@@ -871,6 +900,10 @@ func _on_rematch_requested() -> void:
 func _on_swap_role_requested() -> void:
 	if _is_pvp:
 		if _lan.is_host and _lan.has_opponent():
+			if _lives_manager != null and not _lives_manager.has_life():
+				_sfx.play("warning", -2.0)
+				_hud.show_out_of_lives(true)
+				return
 			_pvp_host_role = "cat" if _pvp_host_role == "rat" else "rat"
 			_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
 		return
@@ -912,6 +945,59 @@ func _on_sfx_toggled() -> void:
 	if _sfx.sfx_enabled:
 		_sfx.play("ui_click")
 	_hud.set_audio_labels(_sfx.music_enabled, _sfx.sfx_enabled)
+
+
+func _on_lives_changed(lives: int, max_lives: int, seconds_to_next: float) -> void:
+	_hud.set_lives_state(lives, max_lives, seconds_to_next)
+
+
+func _on_life_restored_by_timer(new_lives: int) -> void:
+	if new_lives > 0:
+		_hud.show_out_of_lives(false)
+	if _state != GameState.PLAYING:
+		_hud.show_toast("+1 LIFE RESTORED! (%d/%d)" % [new_lives, LivesManager.MAX_LIVES], Color(0.45, 0.98, 0.58), 2.4)
+
+
+func _on_ad_availability_changed(is_ready: bool, status_text: String) -> void:
+	_hud.set_ad_state(is_ready, status_text, _admob.is_sdk_supported())
+
+
+func _on_refill_lives_ad_requested() -> void:
+	_sfx.play("ui_click")
+	if _lives_manager.lives >= LivesManager.MAX_LIVES:
+		_hud.show_out_of_lives(false)
+		_hud.show_toast("LIVES ARE ALREADY FULL!", Color(0.45, 0.98, 0.58), 2.0)
+		return
+	if not _admob.show_rewarded_ad():
+		_hud.show_toast("AD LOADING — PLEASE TRY IN A MOMENT", Color(1.0, 0.78, 0.34), 2.4)
+
+
+func _on_privacy_options_requested() -> void:
+	_sfx.play("ui_click")
+	_admob.show_privacy_options()
+
+
+func _on_privacy_options_changed(required: bool) -> void:
+	_hud.set_privacy_options_visible(required)
+
+
+func _on_rewarded_ad_started() -> void:
+	AudioServer.set_bus_mute(0, true)
+
+
+func _on_reward_earned() -> void:
+	_lives_manager.restore_all_lives()
+
+
+func _on_rewarded_ad_finished(earned: bool, message: String) -> void:
+	AudioServer.set_bus_mute(0, false)
+	if earned:
+		_lives_manager.restore_all_lives()
+		_hud.show_out_of_lives(false)
+		_sfx.play("ui_confirm")
+		_hud.show_toast("ALL 3 LIVES RESTORED!", Color(0.45, 0.98, 0.58), 2.8)
+	else:
+		_hud.show_toast(message.to_upper(), Color(1.0, 0.72, 0.34), 2.8)
 
 
 func _is_touch_active() -> bool:
@@ -1110,6 +1196,10 @@ func _on_pvp_next_map_requested() -> void:
 func _on_pvp_start_match_requested() -> void:
 	if not (_lan.is_pvp_active and _lan.is_host and _lan.has_opponent()):
 		return
+	if _lives_manager != null and not _lives_manager.has_life():
+		_sfx.play("warning", -2.0)
+		_hud.show_out_of_lives(true)
+		return
 	_sfx.play("ui_confirm")
 	_rpc_start_pvp_match.rpc(_selected_map_id, _pvp_host_role, _map.get_random_rat_spawn())
 
@@ -1169,6 +1259,8 @@ func _on_lan_status_changed(msg: String) -> void:
 
 
 func _start_pvp_match(map_id: String, host_role: String, rat_spawn: Vector3) -> void:
+	if _lives_manager != null:
+		_lives_manager.consume_life()
 	get_tree().paused = false
 	if _selected_map_id != map_id:
 		_load_map(map_id)

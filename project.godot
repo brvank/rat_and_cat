@@ -45,3 +45,8 @@ enabled=PackedStringArray("res://addons/admob/plugin.cfg")
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+
+[admob]
+
+general/android/enabled=true
+general/android/app_id="ca-app-pub-8757366923362108~5410686182"

@@ -11,6 +11,8 @@ signal menu_requested
 signal touch_mode_cycled
 signal music_toggled
 signal sfx_toggled
+signal refill_lives_ad_requested
+signal privacy_options_requested
 signal pvp_lobby_requested
 signal pvp_host_requested(host_role: String)
 signal pvp_host_role_toggled(host_role: String)
@@ -25,6 +27,7 @@ var _pvp_root: Control
 var _hud_root: Control
 var _pause_root: Control
 var _end_root: Control
+var _out_of_lives_root: Control
 
 # Top HUD widgets
 var _timer_label: Label
@@ -87,6 +90,24 @@ var _end_subtitle_label: Label
 var _end_stats_label: Label
 var _end_wait_label: Label
 
+# Lives & AdMob widgets
+var _lives_menu_label: Label
+var _lives_pause_label: Label
+var _lives_end_label: Label
+var _refill_ad_menu_btn: Button
+var _refill_ad_end_btn: Button
+var _privacy_menu_btn: Button
+var _ool_message_label: Label
+var _ool_status_label: Label
+var _ool_watch_ad_btn: Button
+var _cached_lives: int = 3
+var _cached_max_lives: int = 3
+var _cached_seconds_to_next: float = 0.0
+var _cached_ad_ready: bool = false
+var _cached_ad_status: String = "Loading ad..."
+var _cached_sdk_supported: bool = true
+var _privacy_options_required: bool = false
+
 # Wi-Fi / Hotspot PvP Lobby widgets
 var _pvp_status_label: Label
 var _pvp_host_role_btn: Button
@@ -112,6 +133,8 @@ func _ready() -> void:
 	_build_pvp_lobby()
 	_build_pause_menu()
 	_build_end_screen()
+	_build_out_of_lives_modal()
+	_build_toast_overlay()
 	show_menu()
 
 
@@ -227,6 +250,10 @@ func show_menu() -> void:
 	_hud_root.visible = false
 	_pause_root.visible = false
 	_end_root.visible = false
+	if _out_of_lives_root:
+		_out_of_lives_root.visible = false
+	if _toast_label:
+		_toast_label.visible = false
 	if _rat_btn:
 		_rat_btn.grab_focus()
 
@@ -238,6 +265,8 @@ func show_pvp_lobby(suggested_ip: String, map_title: String) -> void:
 	_hud_root.visible = false
 	_pause_root.visible = false
 	_end_root.visible = false
+	if _out_of_lives_root:
+		_out_of_lives_root.visible = false
 	if _pvp_host_map_label:
 		_pvp_host_map_label.text = "Place: %s" % map_title
 	if _pvp_ip_input and _pvp_ip_input.text.is_empty():
@@ -360,6 +389,8 @@ func show_playing(role: String, touch_active: bool = false, is_coop: bool = fals
 	_hud_root.visible = true
 	_pause_root.visible = false
 	_end_root.visible = false
+	if _out_of_lives_root:
+		_out_of_lives_root.visible = false
 	_toast_label.visible = false
 	_ping_dir_label.visible = false
 	set_touch_hud_layout(touch_active)
@@ -445,10 +476,86 @@ func set_audio_labels(music_on: bool, sfx_on: bool) -> void:
 
 func show_pause(paused: bool) -> void:
 	_pause_root.visible = paused
+	if not paused and _out_of_lives_root:
+		_out_of_lives_root.visible = false
 	if _pause_restart_btn:
 		_pause_restart_btn.visible = (not _is_pvp_hud) or _is_pvp_host
 	if paused and _resume_btn:
 		_resume_btn.grab_focus()
+
+
+func set_lives_state(lives: int, max_lives: int, seconds_to_next: float) -> void:
+	_cached_lives = lives
+	_cached_max_lives = max_lives
+	_cached_seconds_to_next = seconds_to_next
+	_refresh_lives_and_ad_ui()
+
+
+func set_ad_state(is_ready: bool, status_text: String, sdk_supported: bool) -> void:
+	_cached_ad_ready = is_ready
+	_cached_ad_status = status_text
+	_cached_sdk_supported = sdk_supported
+	_refresh_lives_and_ad_ui()
+
+
+func set_privacy_options_visible(is_visible: bool) -> void:
+	_privacy_options_required = is_visible
+	if _privacy_menu_btn:
+		_privacy_menu_btn.visible = is_visible
+
+
+func show_out_of_lives(is_visible: bool, status_override: String = "") -> void:
+	if _out_of_lives_root == null:
+		return
+	_out_of_lives_root.visible = is_visible
+	if is_visible:
+		_refresh_lives_and_ad_ui()
+		if not status_override.is_empty() and _ool_status_label:
+			_ool_status_label.text = status_override
+			_ool_status_label.modulate = Color(1.0, 0.72, 0.38)
+
+
+func _refresh_lives_and_ad_ui() -> void:
+	var time_str := LivesManager.format_countdown(_cached_seconds_to_next)
+	var is_full := _cached_lives >= _cached_max_lives
+	var is_empty := _cached_lives <= 0
+
+	var summary := "Lives: %d/%d (Full)" % [_cached_lives, _cached_max_lives]
+	var col := Color(0.55, 0.98, 0.65)
+	if not is_full:
+		summary = "Lives: %d/%d  •  +1 in %s" % [_cached_lives, _cached_max_lives, time_str]
+		col = Color(1.0, 0.44, 0.38) if is_empty else Color(1.0, 0.88, 0.42)
+
+	for lbl in [_lives_menu_label, _lives_pause_label, _lives_end_label]:
+		if lbl:
+			lbl.text = summary
+			lbl.modulate = col
+
+	var show_refill := not is_full
+	var can_watch_ad := _cached_sdk_supported and _cached_ad_ready
+	var ad_btn_txt := "Watch Ad: Refill All Lives" if can_watch_ad else ("Loading Ad..." if _cached_sdk_supported else "Ads Unavailable")
+
+	for btn in [_refill_ad_menu_btn, _refill_ad_end_btn]:
+		if btn:
+			btn.visible = show_refill
+			btn.disabled = not can_watch_ad
+			btn.text = ad_btn_txt
+
+	if _ool_message_label:
+		_ool_message_label.text = (
+			"You used all %d lives!\nNext life restores in %s.\nWatch 1 rewarded video ad to restore all %d lives!"
+			% [_cached_max_lives, time_str, _cached_max_lives]
+		)
+	if _ool_watch_ad_btn:
+		_ool_watch_ad_btn.disabled = not can_watch_ad
+		_ool_watch_ad_btn.text = (
+			"Watch Ad (+%d Lives)" % _cached_max_lives
+			if can_watch_ad
+			else ("Loading Ad..." if _cached_sdk_supported else "Ads Only on Android")
+		)
+	if _ool_status_label:
+		_ool_status_label.text = _cached_ad_status
+		_ool_status_label.modulate = Color(0.55, 0.98, 0.65) if can_watch_ad else Color(0.86, 0.90, 1.0)
 
 
 func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats_text: String) -> void:
@@ -662,20 +769,6 @@ func _build_hud() -> void:
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	role_vb.add_child(_objective_label)
 
-	# Toast Notification
-	_toast_label = Label.new()
-	_toast_label.anchor_left = 0.5
-	_toast_label.anchor_right = 0.5
-	_toast_label.offset_left = -360
-	_toast_label.offset_right = 360
-	_toast_label.offset_top = 108
-	_toast_label.offset_bottom = 152
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 26)
-	_toast_label.add_theme_constant_override("outline_size", 6)
-	_toast_label.visible = false
-	_hud_root.add_child(_toast_label)
-
 	# Ping Directional Indicator (Top-Right)
 	_ping_dir_label = Label.new()
 	_ping_dir_label.anchor_left = 1.0
@@ -810,8 +903,8 @@ func _build_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_root.add_child(center)
 
-	var card := _make_panel(Vector2(920, 620), Color(0.11, 0.14, 0.28, 0.92), Color(0.48, 0.78, 1.0))
-	card.custom_minimum_size = Vector2(920, 620)
+	var card := _make_panel(Vector2(920, 640), Color(0.11, 0.14, 0.28, 0.92), Color(0.48, 0.78, 1.0))
+	card.custom_minimum_size = Vector2(920, 640)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -876,6 +969,34 @@ func _build_menu() -> void:
 	_style_button(_sfx_menu_btn, Color(0.22, 0.44, 0.66), Color(0.54, 0.84, 1.0), 16)
 	_sfx_menu_btn.pressed.connect(func() -> void: sfx_toggled.emit())
 	audio_row.add_child(_sfx_menu_btn)
+
+	_privacy_menu_btn = Button.new()
+	_privacy_menu_btn.text = "Privacy"
+	_privacy_menu_btn.custom_minimum_size = Vector2(120, 38)
+	_style_button(_privacy_menu_btn, Color(0.32, 0.38, 0.58), Color(0.66, 0.76, 1.0), 15)
+	_privacy_menu_btn.pressed.connect(func() -> void: privacy_options_requested.emit())
+	_privacy_menu_btn.visible = _privacy_options_required
+	audio_row.add_child(_privacy_menu_btn)
+
+	# Lives & Rewarded Ad Row
+	var lives_row := HBoxContainer.new()
+	lives_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lives_row.add_theme_constant_override("separation", 14)
+	vb.add_child(lives_row)
+
+	_lives_menu_label = Label.new()
+	_lives_menu_label.text = "Lives: 3/3 (Full)"
+	_lives_menu_label.add_theme_font_size_override("font_size", 18)
+	_lives_menu_label.modulate = Color(0.55, 0.98, 0.65)
+	lives_row.add_child(_lives_menu_label)
+
+	_refill_ad_menu_btn = Button.new()
+	_refill_ad_menu_btn.text = "Watch Ad: Refill All Lives"
+	_refill_ad_menu_btn.custom_minimum_size = Vector2(260, 38)
+	_style_button(_refill_ad_menu_btn, Color(0.18, 0.66, 0.38), Color(0.54, 0.98, 0.70), 16)
+	_refill_ad_menu_btn.pressed.connect(func() -> void: refill_lives_ad_requested.emit())
+	_refill_ad_menu_btn.visible = false
+	lives_row.add_child(_refill_ad_menu_btn)
 
 	# 5-Map Selector Bar
 	var map_label := Label.new()
@@ -1135,7 +1256,7 @@ func _build_pause_menu() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.add_child(center)
 
-	var card_height := 380.0 if is_android else 430.0
+	var card_height := 410.0 if is_android else 460.0
 	var card := _make_panel(Vector2(410, card_height), Color(0.11, 0.14, 0.28, 0.95), Color(1.0, 0.84, 0.34))
 	card.custom_minimum_size = Vector2(410, card_height)
 	center.add_child(card)
@@ -1151,6 +1272,13 @@ func _build_pause_menu() -> void:
 	title.add_theme_font_size_override("font_size", 32)
 	title.modulate = Color(1.0, 0.90, 0.36)
 	vb.add_child(title)
+
+	_lives_pause_label = Label.new()
+	_lives_pause_label.text = "Lives: 3/3 (Full)"
+	_lives_pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lives_pause_label.add_theme_font_size_override("font_size", 16)
+	_lives_pause_label.modulate = Color(0.55, 0.98, 0.65)
+	vb.add_child(_lives_pause_label)
 
 	_resume_btn = Button.new()
 	_resume_btn.text = "Keep Playing!"
@@ -1217,13 +1345,13 @@ func _build_end_screen() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end_root.add_child(center)
 
-	var card := _make_panel(Vector2(600, 380), Color(0.11, 0.14, 0.28, 0.96), Color(1.0, 0.86, 0.36))
-	card.custom_minimum_size = Vector2(600, 380)
+	var card := _make_panel(Vector2(620, 440), Color(0.11, 0.14, 0.28, 0.96), Color(1.0, 0.86, 0.36))
+	card.custom_minimum_size = Vector2(620, 440)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 14)
 	card.add_child(vb)
 
 	_end_title_label = Label.new()
@@ -1243,6 +1371,22 @@ func _build_end_screen() -> void:
 	_end_stats_label.modulate = Color(0.86, 0.90, 0.98)
 	_end_stats_label.add_theme_font_size_override("font_size", 16)
 	vb.add_child(_end_stats_label)
+
+	_lives_end_label = Label.new()
+	_lives_end_label.text = "Lives: 3/3 (Full)"
+	_lives_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lives_end_label.add_theme_font_size_override("font_size", 17)
+	_lives_end_label.modulate = Color(0.55, 0.98, 0.65)
+	vb.add_child(_lives_end_label)
+
+	_refill_ad_end_btn = Button.new()
+	_refill_ad_end_btn.text = "Watch Ad: Refill All Lives"
+	_refill_ad_end_btn.custom_minimum_size = Vector2(280, 42)
+	_refill_ad_end_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_style_button(_refill_ad_end_btn, Color(0.18, 0.66, 0.38), Color(0.54, 0.98, 0.70), 16)
+	_refill_ad_end_btn.pressed.connect(func() -> void: refill_lives_ad_requested.emit())
+	_refill_ad_end_btn.visible = false
+	vb.add_child(_refill_ad_end_btn)
 
 	_end_wait_label = Label.new()
 	_end_wait_label.text = "Waiting for Player 1 to start again..."
@@ -1279,6 +1423,90 @@ func _build_end_screen() -> void:
 	btn_row.add_child(menu_btn)
 
 
+func _build_out_of_lives_modal() -> void:
+	_out_of_lives_root = Control.new()
+	_out_of_lives_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_out_of_lives_root.visible = false
+	_out_of_lives_root.theme = _kid_theme
+	add_child(_out_of_lives_root)
+
+	var dimmer := ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.color = Color(0.03, 0.05, 0.12, 0.78)
+	_out_of_lives_root.add_child(dimmer)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_out_of_lives_root.add_child(center)
+
+	var card := _make_panel(Vector2(540, 320), Color(0.11, 0.14, 0.28, 0.98), Color(1.0, 0.54, 0.36))
+	card.custom_minimum_size = Vector2(540, 320)
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "OUT OF LIVES!"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_constant_override("outline_size", 6)
+	title.modulate = Color(1.0, 0.48, 0.36)
+	vb.add_child(title)
+
+	_ool_message_label = Label.new()
+	_ool_message_label.text = "You used all 3 lives!\nNext life restores in 05:00."
+	_ool_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ool_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ool_message_label.add_theme_font_size_override("font_size", 17)
+	vb.add_child(_ool_message_label)
+
+	_ool_status_label = Label.new()
+	_ool_status_label.text = "Loading ad..."
+	_ool_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ool_status_label.add_theme_font_size_override("font_size", 15)
+	_ool_status_label.modulate = Color(0.86, 0.90, 1.0)
+	vb.add_child(_ool_status_label)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 14)
+	vb.add_child(btn_row)
+
+	_ool_watch_ad_btn = Button.new()
+	_ool_watch_ad_btn.text = "Watch Ad (+3 Lives)"
+	_ool_watch_ad_btn.custom_minimum_size = Vector2(240, 48)
+	_style_button(_ool_watch_ad_btn, Color(0.18, 0.66, 0.38), Color(0.54, 0.98, 0.70), 17)
+	_ool_watch_ad_btn.pressed.connect(func() -> void: refill_lives_ad_requested.emit())
+	btn_row.add_child(_ool_watch_ad_btn)
+
+	var wait_btn := Button.new()
+	wait_btn.text = "Wait for Timer"
+	wait_btn.custom_minimum_size = Vector2(180, 48)
+	_style_button(wait_btn, Color(0.32, 0.38, 0.56), Color(0.68, 0.78, 1.0), 16)
+	wait_btn.pressed.connect(func() -> void: show_out_of_lives(false))
+	btn_row.add_child(wait_btn)
+
+
+func _build_toast_overlay() -> void:
+	_toast_label = Label.new()
+	_toast_label.theme = _kid_theme
+	_toast_label.anchor_left = 0.5
+	_toast_label.anchor_right = 0.5
+	_toast_label.offset_left = -360
+	_toast_label.offset_right = 360
+	_toast_label.offset_top = 108
+	_toast_label.offset_bottom = 152
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 26)
+	_toast_label.add_theme_constant_override("outline_size", 6)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_label.visible = false
+	add_child(_toast_label)
+
+
 func _make_panel(min_size: Vector2, bg_color: Color = Color(0.11, 0.14, 0.28, 0.90), border_color: Color = Color(0.45, 0.74, 1.0, 0.90)) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = min_size
@@ -1297,7 +1525,7 @@ func _make_role_card(title_text: String, body_text: String, accent: Color) -> Ar
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(360, 225)
+	btn.custom_minimum_size = Vector2(360, 195)
 
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(accent.r * 0.34, accent.g * 0.34, accent.b * 0.34, 0.95)
