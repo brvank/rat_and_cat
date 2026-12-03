@@ -379,11 +379,11 @@ func _start_match(role: String, coop: bool) -> void:
 	if coop:
 		var p1_txt := "RAT" if role == "rat" else "CAT"
 		var p2_txt := "CAT" if role == "rat" else "RAT"
-		_hud.show_toast("2P (%s): P1 %s vs P2 %s!" % [map_title, p1_txt, p2_txt], Color(0.95, 0.88, 0.38), 3.2)
+		_hud.show_toast("P1 %s vs P2 %s in %s!" % [p1_txt, p2_txt, map_title], Color(1.0, 0.90, 0.36), 3.2)
 	elif role == "rat":
-		_hud.show_toast("REACH AN EXIT VENT (%s)!" % map_title, Color(0.45, 0.88, 1.0), 3.0)
+		_hud.show_toast("GET TO AN EXIT DOOR! (%s)" % map_title, Color(0.45, 0.90, 1.0), 3.0)
 	else:
-		_hud.show_toast("HUNT THE RAT (%s)!" % map_title, Color(1.0, 0.70, 0.30), 3.0)
+		_hud.show_toast("CATCH THE RAT! (%s)" % map_title, Color(1.0, 0.74, 0.30), 3.0)
 
 
 func _spawn_rat(node_name: String, is_pl: bool, spawn_pos: Vector3, vents: Array, slot: int, coop: bool) -> RatCharacter:
@@ -482,32 +482,32 @@ func _apply_end_match(rat_won: bool, reason: String) -> void:
 		var cat_slot := 2 if _player_role == "rat" else 1
 		match reason:
 			"ESCAPED":
-				title_text = "P%d (RAT) ESCAPED!" % rat_slot
-				subtitle_text = "P%d slipped safely through the exit vent in %s." % [rat_slot, map_title]
+				title_text = "P%d (RAT) GOT AWAY!" % rat_slot
+				subtitle_text = "Player %d escaped out the door in %s!" % [rat_slot, map_title]
 			"CAUGHT":
 				title_text = "P%d (CAT) CAUGHT THE RAT!" % cat_slot
-				subtitle_text = "P%d hunted down P%d in %s." % [cat_slot, rat_slot, map_title]
+				subtitle_text = "Player %d tagged Player %d in %s!" % [cat_slot, rat_slot, map_title]
 			_:
-				title_text = "TIME'S UP — P%d (CAT) WINS!" % cat_slot
-				subtitle_text = "P%d failed to escape before 00:00 in %s." % [rat_slot, map_title]
+				title_text = "TIME'S UP! P%d (CAT) WINS!" % cat_slot
+				subtitle_text = "Time ran out before Player %d escaped!" % rat_slot
 		var p1_label := "Rat" if _player_role == "rat" else "Cat"
 		var p2_label := "Cat" if _player_role == "rat" else "Rat"
-		stats_text = "2P Split-Screen: P1 (%s) vs P2 (%s)   •   %s   •   %02d:%02d" % [p1_label, p2_label, map_title, mins_e, secs_e]
+		stats_text = "2 Players: P1 (%s) vs P2 (%s)   •   %s   •   %02d:%02d" % [p1_label, p2_label, map_title, mins_e, secs_e]
 		_hud.show_end_screen(true, title_text, subtitle_text, stats_text)
 	else:
 		match reason:
 			"ESCAPED":
-				title_text = "YOU ESCAPED!" if player_won else "THE RAT ESCAPED!"
-				subtitle_text = "Escaped through the exit vent in %s." % map_title
+				title_text = "YOU ESCAPED!" if player_won else "THE RAT GOT AWAY!"
+				subtitle_text = "The Rat zoomed out the exit door in %s!" % map_title
 			"CAUGHT":
-				title_text = "CAUGHT THE RAT!" if player_won else "CAPTURED!"
-				subtitle_text = "The Cat caught the Rat in %s." % map_title
+				title_text = "GOT THE RAT!" if player_won else "OH NO, CAUGHT!"
+				subtitle_text = "The Cat caught the Rat in %s!" % map_title
 			_:
 				title_text = "TIME'S UP — CAT WINS!" if player_won else "TIME'S UP!"
-				subtitle_text = "Time expired before escape in %s." % map_title
+				subtitle_text = "The clock hit 00:00 in %s!" % map_title
 
-		var role_str := ("Wi-Fi PvP " if _is_pvp else "Solo ") + ("Rat" if _player_role == "rat" else "Cat")
-		stats_text = "%s   •   %s   •   Duration: %02d:%02d" % [role_str, map_title, mins_e, secs_e]
+		var role_str := ("Wi-Fi " if _is_pvp else "") + ("Rat" if _player_role == "rat" else "Cat")
+		stats_text = "You played: %s   •   %s   •   Time: %02d:%02d" % [role_str, map_title, mins_e, secs_e]
 		_hud.show_end_screen(player_won, title_text, subtitle_text, stats_text)
 
 
@@ -576,7 +576,7 @@ func _apply_clutter_ping_local(world_pos: Vector3, radius: float) -> void:
 	_sfx.play_spatial("clutter", world_pos, _get_listener_positions(), 34.0, -2.0, randf_range(0.92, 1.12))
 	_apply_sound_ping_local(world_pos, radius, 0.9, "clutter")
 	if _cat != null and _cat.is_player:
-		_hud.show_toast("CLUTTER KNOCKED OVER!", Color(1.0, 0.65, 0.25), 1.8)
+		_hud.show_toast("CRASH! SOMETHING FELL!", Color(1.0, 0.72, 0.28), 1.8)
 
 
 func _on_platform_sound_ping(world_pos: Vector3, radius: float, kind: String) -> void:
@@ -614,7 +614,7 @@ func _apply_chew_noise_local(world_pos: Vector3, radius: float) -> void:
 	if _cat_ai != null:
 		_cat_ai.on_sound_ping(world_pos, radius, 1.0)
 	if _cat != null and _cat.is_player:
-		_hud.show_toast("VENT CHEWING HEARD!", Color(1.0, 0.35, 0.28), 2.0)
+		_hud.show_toast("NOISE AT THE EXIT DOOR!", Color(1.0, 0.38, 0.30), 2.0)
 		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
 		_hud.show_ping_direction(_format_ping_direction(_cat.global_position, world_pos, fwd))
 
@@ -638,7 +638,7 @@ func _on_cat_active_sense(cat_pos: Vector3) -> void:
 		_cat_ai.on_sound_ping(est_pos, ring_radius, 0.7)
 	if _cat != null and _cat.is_player:
 		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
-		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+		_hud.show_ping_direction("RADAR " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
 
 
 func _compute_cat_sense_estimate(cat_pos: Vector3) -> Dictionary:
@@ -694,7 +694,7 @@ func _update_anti_camp(delta: float) -> void:
 			if not _camp_warned:
 				_camp_warned = true
 				_sfx.play("warning", -2.0)
-				_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
+				_hud.show_toast("DON'T GUARD THE DOOR! OTHER EXIT OPENING!", Color(1.0, 0.60, 0.26), 2.8)
 				if _is_pvp and _lan.is_host and _lan.has_opponent():
 					_rpc_camp_warning.rpc_id(_lan.opponent_peer_id)
 			for v in _map.exit_vents:
@@ -722,9 +722,9 @@ func _apply_vent_unlocked_local(by_chewing: bool) -> void:
 	if _cat_ai != null:
 		_cat_ai.exit_is_open = true
 	if by_chewing:
-		_hud.show_toast("VENT CHEWED OPEN! EXIT IS ACTIVE!", Color(0.35, 0.96, 0.48), 3.0)
+		_hud.show_toast("DOOR OPENED! RUN OUT NOW!", Color(0.38, 0.98, 0.52), 3.0)
 	else:
-		_hud.show_toast("FINAL %ds — EXIT VENT UNLOCKED!" % int(EXIT_AUTO_UNLOCK_TIME), Color(0.35, 0.96, 0.48), 3.0)
+		_hud.show_toast("LAST %ds — EXIT DOORS OPEN!" % int(EXIT_AUTO_UNLOCK_TIME), Color(0.38, 0.98, 0.52), 3.0)
 
 
 func _on_rat_escaped() -> void:
@@ -752,7 +752,7 @@ func _on_cat_pounce_missed() -> void:
 	var pos := _cat.global_position if _cat != null else Vector3.ZERO
 	_sfx.play_spatial("miss", pos, _get_listener_positions(), 24.0, -1.0)
 	if _cat != null and _cat.is_player:
-		_hud.show_toast("POUNCE MISSED — RECOVERY LOCK!", Color(1.0, 0.45, 0.30), 1.0)
+		_hud.show_toast("MISSED! CATCHING BREATH...", Color(1.0, 0.48, 0.32), 1.0)
 	if _is_pvp and _lan.has_opponent():
 		_rpc_remote_sfx.rpc_id(_lan.opponent_peer_id, "miss", pos)
 
@@ -937,7 +937,7 @@ func _format_ping_direction(from_pos: Vector3, to_pos: Vector3, forward_dir: Vec
 	var to_target := Vector3(to_pos.x - from_pos.x, 0.0, to_pos.z - from_pos.z)
 	var dist := int(roundf(to_target.length()))
 	if dist <= 1:
-		return "PING: Right Nearby!"
+		return "NOISE: Right Here!"
 	var dir := to_target.normalized()
 	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
 	var right := fwd.cross(Vector3.UP).normalized()
@@ -957,7 +957,7 @@ func _format_ping_direction(from_pos: Vector3, to_pos: Vector3, forward_dir: Vec
 
 	if label.is_empty():
 		label = "Ahead"
-	return "PING: %s (~%dm)" % [label, dist]
+	return "NOISE: %s (%dm)" % [label, dist]
 
 
 func _ensure_input_actions() -> void:
@@ -1219,9 +1219,9 @@ func _start_pvp_match(map_id: String, host_role: String, rat_spawn: Vector3) -> 
 
 	var map_title: String = MapBuilder.MAP_NAMES.get(_selected_map_id, "The Kitchen")
 	if _player_role == "rat":
-		_hud.show_toast("WI-FI PVP (%s): ESCAPE AS RAT!" % map_title, Color(0.45, 0.88, 1.0), 3.2)
+		_hud.show_toast("GET TO THE EXIT DOOR! (%s)" % map_title, Color(0.45, 0.90, 1.0), 3.2)
 	else:
-		_hud.show_toast("WI-FI PVP (%s): HUNT THE RAT!" % map_title, Color(1.0, 0.70, 0.30), 3.2)
+		_hud.show_toast("CATCH THE RAT! (%s)" % map_title, Color(1.0, 0.74, 0.30), 3.2)
 
 
 func _sync_pvp_tick(delta: float) -> void:
@@ -1319,7 +1319,7 @@ func _rpc_show_cat_sense(cat_pos: Vector3, est_pos: Vector3, ring_radius: float)
 	_spawn_ping_vfx(est_pos, ring_radius, Color(0.45, 0.85, 1.0, 0.88), 2.1)
 	if _cat != null and _cat.is_player:
 		var fwd := _cat.camera_rig.get_look_direction() if _cat.camera_rig else Vector3.FORWARD
-		_hud.show_ping_direction("SENSE " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
+		_hud.show_ping_direction("RADAR " + _format_ping_direction(cat_pos, est_pos, fwd), 2.8)
 
 
 @rpc("any_peer", "call_remote", "unreliable")
@@ -1362,7 +1362,7 @@ func _rpc_vent_unlocked(by_chewing: bool) -> void:
 func _rpc_camp_warning() -> void:
 	if _state == GameState.PLAYING:
 		_sfx.play("warning", -2.0)
-		_hud.show_toast("EXIT CAMP PENALTY — CAT SLOWED & ALT EXIT OPENING!", Color(1.0, 0.55, 0.25), 2.8)
+		_hud.show_toast("DON'T GUARD THE DOOR! OTHER EXIT OPENING!", Color(1.0, 0.60, 0.26), 2.8)
 
 
 @rpc("authority", "call_local", "reliable")

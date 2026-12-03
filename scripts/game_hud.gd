@@ -101,15 +101,112 @@ var _pvp_host_role: String = "rat"
 var _is_pvp_hud: bool = false
 var _is_pvp_host: bool = false
 
+var _kid_theme: Theme
+
 
 func _ready() -> void:
 	layer = 10
+	_build_kid_theme()
 	_build_hud()
 	_build_menu()
 	_build_pvp_lobby()
 	_build_pause_menu()
 	_build_end_screen()
 	show_menu()
+
+
+func _build_kid_theme() -> void:
+	_kid_theme = Theme.new()
+
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray([
+		"Comic Sans MS",
+		"Fredoka",
+		"Arial Rounded MT Bold",
+		"Trebuchet MS",
+		"Segoe UI",
+		"sans-serif",
+	])
+	font.font_weight = 700
+	font.oversampling = 2.0
+	_kid_theme.default_font = font
+	_kid_theme.default_font_size = 17
+
+	var outline_col := Color(0.08, 0.10, 0.22, 0.96)
+	var shadow_col := Color(0.0, 0.0, 0.0, 0.45)
+
+	_kid_theme.set_color("font_color", "Label", Color(0.98, 0.99, 1.0))
+	_kid_theme.set_color("font_outline_color", "Label", outline_col)
+	_kid_theme.set_color("font_shadow_color", "Label", shadow_col)
+	_kid_theme.set_constant("outline_size", "Label", 4)
+	_kid_theme.set_constant("shadow_offset_x", "Label", 2)
+	_kid_theme.set_constant("shadow_offset_y", "Label", 2)
+
+	_kid_theme.set_color("font_color", "Button", Color(1.0, 1.0, 1.0))
+	_kid_theme.set_color("font_hover_color", "Button", Color(1.0, 0.98, 0.78))
+	_kid_theme.set_color("font_pressed_color", "Button", Color(1.0, 0.95, 0.65))
+	_kid_theme.set_color("font_disabled_color", "Button", Color(0.70, 0.74, 0.84, 0.75))
+	_kid_theme.set_color("font_outline_color", "Button", outline_col)
+	_kid_theme.set_constant("outline_size", "Button", 4)
+	_kid_theme.set_font_size("font_size", "Button", 17)
+
+	# Default playful candy button styles
+	var btn_norm := _make_btn_style(Color(0.22, 0.46, 0.84, 0.96), Color(0.56, 0.80, 1.0), 16)
+	var btn_hov := _make_btn_style(Color(0.30, 0.56, 0.94, 1.0), Color(1.0, 0.92, 0.45), 16)
+	var btn_prs := _make_btn_style(Color(0.18, 0.36, 0.70, 1.0), Color(1.0, 0.92, 0.45), 16)
+	btn_prs.border_width_bottom = 3
+	var btn_dis := _make_btn_style(Color(0.22, 0.25, 0.34, 0.78), Color(0.42, 0.46, 0.56), 16)
+	_kid_theme.set_stylebox("normal", "Button", btn_norm)
+	_kid_theme.set_stylebox("hover", "Button", btn_hov)
+	_kid_theme.set_stylebox("pressed", "Button", btn_prs)
+	_kid_theme.set_stylebox("focus", "Button", btn_hov)
+	_kid_theme.set_stylebox("disabled", "Button", btn_dis)
+
+	# Rounded chunky progress bars
+	var pb_bg := StyleBoxFlat.new()
+	pb_bg.bg_color = Color(0.08, 0.11, 0.22, 0.92)
+	pb_bg.border_color = Color(0.44, 0.62, 0.92, 0.85)
+	pb_bg.set_border_width_all(2)
+	pb_bg.set_corner_radius_all(10)
+	var pb_fill := StyleBoxFlat.new()
+	pb_fill.bg_color = Color(1.0, 1.0, 1.0)
+	pb_fill.set_corner_radius_all(8)
+	_kid_theme.set_stylebox("background", "ProgressBar", pb_bg)
+	_kid_theme.set_stylebox("fill", "ProgressBar", pb_fill)
+
+	# Friendly LineEdit
+	var le_bg := StyleBoxFlat.new()
+	le_bg.bg_color = Color(0.12, 0.16, 0.30, 0.96)
+	le_bg.border_color = Color(0.50, 0.76, 1.0)
+	le_bg.set_border_width_all(2)
+	le_bg.set_corner_radius_all(12)
+	le_bg.set_content_margin_all(10)
+	_kid_theme.set_stylebox("normal", "LineEdit", le_bg)
+	_kid_theme.set_stylebox("focus", "LineEdit", le_bg)
+	_kid_theme.set_font_size("font_size", "LineEdit", 16)
+
+
+func _make_btn_style(bg: Color, border: Color, radius: int = 16) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(3)
+	sb.border_width_bottom = 6
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(10)
+	return sb
+
+
+func _style_button(btn: Button, bg: Color, border: Color, font_sz: int = 17) -> void:
+	var norm := _make_btn_style(bg, border, 16)
+	var hov := _make_btn_style(bg.lightened(0.16), Color(1.0, 0.94, 0.48), 16)
+	var prs := _make_btn_style(bg.darkened(0.14), Color(1.0, 0.94, 0.48), 16)
+	prs.border_width_bottom = 3
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("focus", hov)
+	btn.add_theme_font_size_override("font_size", font_sz)
 
 
 func _process(delta: float) -> void:
@@ -142,13 +239,13 @@ func show_pvp_lobby(suggested_ip: String, map_title: String) -> void:
 	_pause_root.visible = false
 	_end_root.visible = false
 	if _pvp_host_map_label:
-		_pvp_host_map_label.text = "Map: %s" % map_title
+		_pvp_host_map_label.text = "Place: %s" % map_title
 	if _pvp_ip_input and _pvp_ip_input.text.is_empty():
 		_pvp_ip_input.text = suggested_ip
 	update_pvp_host_info([], 42420, false, false)
 
 
-func set_pvp_status(msg: String, color: Color = Color(0.92, 0.94, 0.98)) -> void:
+func set_pvp_status(msg: String, color: Color = Color(0.95, 0.96, 1.0)) -> void:
 	if _pvp_status_label:
 		_pvp_status_label.text = msg
 		_pvp_status_label.modulate = color
@@ -156,7 +253,7 @@ func set_pvp_status(msg: String, color: Color = Color(0.92, 0.94, 0.98)) -> void
 
 func set_pvp_map_title(map_title: String) -> void:
 	if _pvp_host_map_label:
-		_pvp_host_map_label.text = "Map: %s" % map_title
+		_pvp_host_map_label.text = "Place: %s" % map_title
 
 
 func update_pvp_host_info(ips: Array, port: int, is_hosting: bool, has_guest: bool) -> void:
@@ -165,14 +262,14 @@ func update_pvp_host_info(ips: Array, port: int, is_hosting: bool, has_guest: bo
 			var ip_strs := PackedStringArray()
 			for ip in ips:
 				ip_strs.append(str(ip))
-			_pvp_host_ip_label.text = "Host IP: %s  •  Port %d" % [", ".join(ip_strs), port]
+			_pvp_host_ip_label.text = "Room Code (IP): %s  •  Port %d" % [", ".join(ip_strs), port]
 		else:
-			_pvp_host_ip_label.text = "Tap Host Room to open Wi-Fi / Hotspot lobby"
+			_pvp_host_ip_label.text = "Tap Make Room to invite Player 2!"
 	if _pvp_host_btn:
-		_pvp_host_btn.text = "Restart Host Room" if is_hosting else "Create / Host Room"
+		_pvp_host_btn.text = "Restart Room" if is_hosting else "Make a Room!"
 	if _pvp_start_btn:
 		_pvp_start_btn.disabled = not (is_hosting and has_guest)
-		_pvp_start_btn.text = "START PVP MATCH!" if (is_hosting and has_guest) else "Waiting for Player 2..."
+		_pvp_start_btn.text = "LET'S PLAY!" if (is_hosting and has_guest) else "Waiting for Player 2..."
 
 
 func update_pvp_discovered_rooms(rooms: Array) -> void:
@@ -184,9 +281,10 @@ func update_pvp_discovered_rooms(rooms: Array) -> void:
 
 	if rooms.is_empty():
 		var empty_lbl := Label.new()
-		empty_lbl.text = "No nearby hosts found yet.\nMake sure both phones share Wi-Fi or Hotspot."
-		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
-		empty_lbl.add_theme_font_size_override("font_size", 13)
+		empty_lbl.text = "No games found yet!\nPut both devices on the same Wi-Fi or Hotspot."
+		empty_lbl.modulate = Color(0.84, 0.88, 0.98)
+		empty_lbl.add_theme_font_size_override("font_size", 15)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_pvp_rooms_box.add_child(empty_lbl)
 		return
 
@@ -197,8 +295,9 @@ func update_pvp_discovered_rooms(rooms: Array) -> void:
 		var your_role := "CAT" if host_role == "rat" else "RAT"
 		var map_name := str(MapBuilder.MAP_NAMES.get(map_id, map_id.capitalize()))
 		var btn := Button.new()
-		btn.text = "Join %s  •  You: %s  (%s)" % [map_name, your_role, ip_str]
-		btn.custom_minimum_size = Vector2(0, 38)
+		btn.text = "Join %s  •  You play: %s" % [map_name, your_role]
+		btn.custom_minimum_size = Vector2(0, 44)
+		_style_button(btn, Color(0.24, 0.62, 0.42), Color(0.55, 0.96, 0.72), 16)
 		btn.pressed.connect((func(target_ip: String) -> void: pvp_join_ip_requested.emit(target_ip)).bind(ip_str))
 		_pvp_rooms_box.add_child(btn)
 
@@ -210,38 +309,48 @@ func set_pvp_session_flags(is_pvp: bool, is_host: bool) -> void:
 
 func set_selected_map(map_id: String) -> void:
 	_selected_map_id = map_id
+	var map_colors := {
+		"kitchen": Color(0.24, 0.54, 0.78),
+		"study": Color(0.56, 0.34, 0.66),
+		"garage": Color(0.76, 0.44, 0.22),
+		"garden": Color(0.24, 0.62, 0.34),
+		"rooftop": Color(0.28, 0.42, 0.76),
+	}
 	for id_key in _map_buttons.keys():
 		var btn: Button = _map_buttons[id_key]
 		var active: bool = (id_key == map_id)
-		btn.modulate = Color(1.0, 0.92, 0.45) if active else Color(0.80, 0.84, 0.90)
+		var base_col: Color = map_colors.get(id_key, Color(0.24, 0.48, 0.78))
 		var sb := btn.get_theme_stylebox("normal") as StyleBoxFlat
 		if sb:
-			sb.border_color = Color(1.0, 0.88, 0.35) if active else Color(0.32, 0.38, 0.48)
-			sb.bg_color = Color(0.20, 0.28, 0.40, 0.95) if active else Color(0.10, 0.13, 0.18, 0.88)
+			sb.border_color = Color(1.0, 0.92, 0.34) if active else base_col.lightened(0.32)
+			sb.bg_color = base_col.lightened(0.12) if active else base_col.darkened(0.32)
+			sb.set_border_width_all(4 if active else 2)
+			sb.border_width_bottom = 7 if active else 5
+		btn.modulate = Color(1.0, 1.0, 1.0) if active else Color(0.86, 0.88, 0.95)
 
 
 func set_coop_mode(is_coop: bool) -> void:
 	if _mode_btn:
-		_mode_btn.text = "Mode: 2P LOCAL (Rat vs Cat)" if is_coop else "Mode: SOLO (1P vs AI)"
+		_mode_btn.text = "2 Players (Same Screen)" if is_coop else "1 Player (vs Computer)"
 	if _rat_title_lbl and _rat_body_lbl:
 		if is_coop:
-			_rat_title_lbl.text = "P1: RAT vs P2: CAT"
-			_rat_body_lbl.text = "2-Player Split-Screen (Rat vs Cat).\n• Left Screen: P1 Rat (Escape!)\n• Right Screen: P2 Cat (Hunt!)\n• Swap roles anytime after round"
+			_rat_title_lbl.text = "P1: RAT  vs  P2: CAT"
+			_rat_body_lbl.text = "2 Players on 1 Screen!\n• Left Side: Player 1 is RAT (Escape!)\n• Right Side: Player 2 is CAT (Catch!)"
 		else:
-			_rat_title_lbl.text = "PLAY AS RAT"
-			_rat_body_lbl.text = "Small, nimble prey.\n• Sprint: Shift / LB • Jump/Climb: Space / A\n• Squeeze: C / B • Chew Vent: E / X\n• Can climb ropes, curtains & stands!"
+			_rat_title_lbl.text = "BE THE RAT!"
+			_rat_body_lbl.text = "Run fast, hide, and escape!\n• Run Fast: Shift   • Jump / Climb: Space\n• Hide Low: C      • Open Door: E"
 	if _cat_title_lbl and _cat_body_lbl:
 		if is_coop:
-			_cat_title_lbl.text = "P1: CAT vs P2: RAT"
-			_cat_body_lbl.text = "2-Player Split-Screen (Cat vs Rat).\n• Left Screen: P1 Cat (Hunt!)\n• Right Screen: P2 Rat (Escape!)\n• Swap roles anytime after round"
+			_cat_title_lbl.text = "P1: CAT  vs  P2: RAT"
+			_cat_body_lbl.text = "2 Players on 1 Screen!\n• Left Side: Player 1 is CAT (Catch!)\n• Right Side: Player 2 is RAT (Escape!)"
 		else:
-			_cat_title_lbl.text = "PLAY AS CAT"
-			_cat_body_lbl.text = "Fast, high-leaping hunter.\n• High Jump: Space / A (reaches shelves!)\n• Pounce: LMB / F / RB / RT\n• Sound Ping: Q / RMB / LB / Y"
+			_cat_title_lbl.text = "BE THE CAT!"
+			_cat_body_lbl.text = "Leap high and catch the Rat!\n• Big Jump: Space\n• Dash Catch: Click or F   • Find Rat: Q"
 	if _controls_hint_lbl:
 		if is_coop:
-			_controls_hint_lbl.text = "P1: WASD+Mouse  •  P2: Xbox Controller OR IJKL + U/O Look + H/N/M/Slash/P/["
+			_controls_hint_lbl.text = "Player 1: W A S D + Mouse  •  Player 2: Controller or I J K L"
 		else:
-			_controls_hint_lbl.text = "PC: WASD+Mouse  •  Xbox: Sticks+Triggers  •  Android: Touch"
+			_controls_hint_lbl.text = "Move: W A S D  •  Look: Mouse  •  Also works with Controller & Touch!"
 
 
 func show_playing(role: String, touch_active: bool = false, is_coop: bool = false) -> void:
@@ -259,33 +368,33 @@ func show_playing(role: String, touch_active: bool = false, is_coop: bool = fals
 
 	if is_coop:
 		if role == "rat":
-			_role_label.text = "2P: P1 RAT vs P2 CAT"
-			_role_label.modulate = Color(0.45, 0.85, 1.0)
-			_objective_label.text = "P1 (Left) escapes via Vent  •  P2 (Right) hunts P1!"
-			_primary_bar_label.text = "P1 Rat Stamina [Shift]"
-			_secondary_bar_label.text = "P1 Rat Noise"
-			_p2_primary_label.text = "P2 Cat Pounce [RB / RT / P]"
-			_p2_secondary_label.text = "P2 Cat Ping [LB / Y / []"
+			_role_label.text = "P1 RAT  vs  P2 CAT"
+			_role_label.modulate = Color(0.45, 0.90, 1.0)
+			_objective_label.text = "Left: Escape out the Door!  •  Right: Catch Rat!"
+			_primary_bar_label.text = "P1 Run Energy [Shift]"
+			_secondary_bar_label.text = "P1 Noise"
+			_p2_primary_label.text = "P2 Dash [RB / RT / P]"
+			_p2_secondary_label.text = "P2 Find Rat [LB / Y / []"
 		else:
-			_role_label.text = "2P: P1 CAT vs P2 RAT"
-			_role_label.modulate = Color(1.0, 0.68, 0.30)
-			_objective_label.text = "P1 (Left) hunts P2  •  P2 (Right) escapes via Vent!"
-			_primary_bar_label.text = "P1 Cat Pounce [LMB / F]"
-			_secondary_bar_label.text = "P1 Cat Ping [Q / RMB]"
-			_p2_primary_label.text = "P2 Rat Stamina [LB / H]"
-			_p2_secondary_label.text = "P2 Rat Noise"
+			_role_label.text = "P1 CAT  vs  P2 RAT"
+			_role_label.modulate = Color(1.0, 0.74, 0.30)
+			_objective_label.text = "Left: Catch Rat!  •  Right: Escape out the Door!"
+			_primary_bar_label.text = "P1 Dash [Click / F]"
+			_secondary_bar_label.text = "P1 Find Rat [Q / Right Click]"
+			_p2_primary_label.text = "P2 Run Energy [LB / H]"
+			_p2_secondary_label.text = "P2 Noise"
 	elif role == "rat":
-		_role_label.text = "ROLE: RAT"
-		_role_label.modulate = Color(0.45, 0.85, 1.0)
-		_objective_label.text = "Survive to 00:08 or Chew Vent [E / X], then escape!"
-		_primary_bar_label.text = "Adrenaline Stamina [Shift / LB]"
-		_secondary_bar_label.text = "Noise Level"
+		_role_label.text = "YOU ARE: RAT!"
+		_role_label.modulate = Color(0.45, 0.92, 1.0)
+		_objective_label.text = "Wait for 00:08 or hold [E] at Exit Door!"
+		_primary_bar_label.text = "Fast Run Energy [Shift / LB]"
+		_secondary_bar_label.text = "How Loud You Are"
 	else:
-		_role_label.text = "ROLE: CAT"
-		_role_label.modulate = Color(1.0, 0.68, 0.30)
-		_objective_label.text = "Jump [Space/A], Ping [Q/Y], Pounce [LMB/F/RB]!"
-		_primary_bar_label.text = "Pounce [LMB / F / RB / RT]"
-		_secondary_bar_label.text = "Sound Ping Sense [Q / RMB / Y]"
+		_role_label.text = "YOU ARE: CAT!"
+		_role_label.modulate = Color(1.0, 0.76, 0.28)
+		_objective_label.text = "Jump [Space], Find Rat [Q], Dash [Click/F]!"
+		_primary_bar_label.text = "Dash Catch [Click / F / RB]"
+		_secondary_bar_label.text = "Find Rat Radar [Q / Y]"
 
 	if _chew_panel:
 		_chew_panel.visible = false
@@ -298,20 +407,20 @@ func set_touch_hud_layout(touch_active: bool) -> void:
 		_ab_panel.anchor_top = 0.0
 		_ab_panel.anchor_bottom = 0.0
 		_ab_panel.offset_left = 16
-		_ab_panel.offset_right = 356
-		_ab_panel.offset_top = 92
-		_ab_panel.offset_bottom = 220
+		_ab_panel.offset_right = 396
+		_ab_panel.offset_top = 104
+		_ab_panel.offset_bottom = 256
 	else:
 		_ab_panel.anchor_top = 1.0
 		_ab_panel.anchor_bottom = 1.0
 		_ab_panel.offset_left = 16
-		_ab_panel.offset_right = 356
-		_ab_panel.offset_top = -144
+		_ab_panel.offset_right = 396
+		_ab_panel.offset_top = -168
 		_ab_panel.offset_bottom = -16
 
 
 func set_touch_mode_label(mode_str: String) -> void:
-	var txt := "Touch Controls: %s" % mode_str.capitalize()
+	var txt := "Touch Buttons: %s" % mode_str.capitalize()
 	if _touch_menu_btn:
 		_touch_menu_btn.text = txt
 	if _touch_pause_btn:
@@ -320,9 +429,9 @@ func set_touch_mode_label(mode_str: String) -> void:
 
 func set_audio_labels(music_on: bool, sfx_on: bool) -> void:
 	var m_txt := "Music: ON" if music_on else "Music: OFF"
-	var m_col := Color(0.65, 0.96, 0.72) if music_on else Color(0.95, 0.52, 0.48)
-	var s_txt := "Sound: ON" if sfx_on else "Sound: OFF"
-	var s_col := Color(0.65, 0.96, 0.72) if sfx_on else Color(0.95, 0.52, 0.48)
+	var m_col := Color(0.65, 0.98, 0.72) if music_on else Color(1.0, 0.54, 0.50)
+	var s_txt := "Sounds: ON" if sfx_on else "Sounds: OFF"
+	var s_col := Color(0.65, 0.98, 0.72) if sfx_on else Color(1.0, 0.54, 0.50)
 
 	for btn in [_music_menu_btn, _music_pause_btn]:
 		if btn:
@@ -351,7 +460,7 @@ func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats
 	_end_root.visible = true
 
 	_end_title_label.text = title_text
-	_end_title_label.modulate = Color(0.32, 0.95, 0.52) if won else Color(1.0, 0.38, 0.34)
+	_end_title_label.modulate = Color(0.38, 0.98, 0.54) if won else Color(1.0, 0.42, 0.36)
 	_end_subtitle_label.text = subtitle_text
 	_end_stats_label.text = stats_text
 
@@ -366,7 +475,7 @@ func show_end_screen(won: bool, title_text: String, subtitle_text: String, stats
 		_rematch_btn.grab_focus()
 
 
-func show_toast(msg: String, color: Color = Color(1.0, 0.90, 0.40), duration: float = 2.4) -> void:
+func show_toast(msg: String, color: Color = Color(1.0, 0.92, 0.42), duration: float = 2.4) -> void:
 	_toast_label.text = msg
 	_toast_label.modulate = color
 	_toast_label.visible = true
@@ -385,24 +494,24 @@ func update_timer(time_left: float, open_count: int, total_vents: int, best_chew
 	var rem := secs % 60
 	_timer_label.text = "%02d:%02d" % [mins, rem]
 	if time_left <= 8.0:
-		_timer_label.modulate = Color(1.0, 0.35, 0.30)
+		_timer_label.modulate = Color(1.0, 0.38, 0.32)
 	elif time_left <= 20.0:
-		_timer_label.modulate = Color(1.0, 0.78, 0.25)
+		_timer_label.modulate = Color(1.0, 0.84, 0.28)
 	else:
-		_timer_label.modulate = Color.WHITE
+		_timer_label.modulate = Color(1.0, 0.98, 0.88)
 
 	if open_count >= total_vents and total_vents > 0:
-		_exit_label.text = "BOTH EXITS OPEN!" if total_vents > 1 else "EXIT VENT: OPEN!"
-		_exit_label.modulate = Color(0.35, 0.96, 0.48)
+		_exit_label.text = "ALL EXITS OPEN! RUN OUT!" if total_vents > 1 else "EXIT OPEN! RUN OUT!"
+		_exit_label.modulate = Color(0.42, 0.98, 0.52)
 	elif open_count > 0:
 		_exit_label.text = "1 EXIT OPEN! (%d/%d)" % [open_count, total_vents]
-		_exit_label.modulate = Color(0.50, 0.96, 0.42)
+		_exit_label.modulate = Color(0.54, 0.98, 0.46)
 	elif best_chew_ratio > 0.01:
-		_exit_label.text = "%d EXITS LOCKED — Vent Chewed: %d%%" % [total_vents, int(roundf(best_chew_ratio * 100.0))]
-		_exit_label.modulate = Color(1.0, 0.72, 0.28)
+		_exit_label.text = "DOOR OPENING: %d%%" % int(roundf(best_chew_ratio * 100.0))
+		_exit_label.modulate = Color(1.0, 0.78, 0.28)
 	else:
-		_exit_label.text = "%d EXITS LOCKED — Opens at 00:08 (or Chew Vent)" % total_vents
-		_exit_label.modulate = Color(0.86, 0.86, 0.90)
+		_exit_label.text = "EXITS LOCKED • Opens at 00:08 (or Hold E)"
+		_exit_label.modulate = Color(0.92, 0.94, 1.0)
 
 
 func update_rat_hud(rat: RatCharacter, vent: ExitVent = null) -> void:
@@ -414,7 +523,7 @@ func update_rat_hud(rat: RatCharacter, vent: ExitVent = null) -> void:
 	_chew_panel.visible = show_chew
 	if show_chew:
 		var pct := int(roundf(active_vent.get_chew_ratio() * 100.0))
-		_chew_label.text = "CHEWING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X] to Chew %s (%d%%) — Makes Noise!" % [active_vent.vent_label, pct]
+		_chew_label.text = "OPENING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X] to Open %s (%d%%)!" % [active_vent.vent_label, pct]
 		_chew_bar.max_value = 1.0
 		_chew_bar.value = active_vent.get_chew_ratio()
 
@@ -438,7 +547,7 @@ func update_2p_hud(p1_role: String, rat: RatCharacter, cat: CatCharacter, vent: 
 	_chew_panel.visible = show_chew
 	if show_chew:
 		var pct := int(roundf(active_vent.get_chew_ratio() * 100.0))
-		_chew_label.text = "CHEWING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X / M] to Chew %s (%d%%)" % [active_vent.vent_label, pct]
+		_chew_label.text = "OPENING %s... %d%%" % [active_vent.vent_label.to_upper(), pct] if rat.is_chewing else "Hold [E / X / M] to Open %s (%d%%)!" % [active_vent.vent_label, pct]
 		_chew_bar.max_value = 1.0
 		_chew_bar.value = active_vent.get_chew_ratio()
 
@@ -451,7 +560,7 @@ func update_cat_hud(cat: CatCharacter) -> void:
 func _apply_rat_bars(rat: RatCharacter, stam_bar: ProgressBar, noise_bar: ProgressBar, status_lbl: Label) -> void:
 	stam_bar.max_value = RatCharacter.MAX_STAMINA
 	stam_bar.value = rat.stamina
-	stam_bar.modulate = Color(0.95, 0.35, 0.35) if rat.is_sprint_locked() else Color(0.32, 0.86, 0.98)
+	stam_bar.modulate = Color(1.0, 0.38, 0.38) if rat.is_sprint_locked() else Color(0.32, 0.90, 1.0)
 
 	var noise := rat.get_noise_level()
 	noise_bar.max_value = 1.0
@@ -459,23 +568,23 @@ func _apply_rat_bars(rat: RatCharacter, stam_bar: ProgressBar, noise_bar: Progre
 	if noise > 0.7:
 		noise_bar.modulate = Color(1.0, 0.35, 0.25)
 	elif noise > 0.25:
-		noise_bar.modulate = Color(1.0, 0.80, 0.28)
+		noise_bar.modulate = Color(1.0, 0.84, 0.28)
 	else:
-		noise_bar.modulate = Color(0.40, 0.90, 0.55)
+		noise_bar.modulate = Color(0.42, 0.96, 0.56)
 
 	if rat.is_trapped:
-		status_lbl.text = "TRAPPED IN CAGE! Wait for partner rescue!"
-		status_lbl.modulate = Color(1.0, 0.42, 0.35)
+		status_lbl.text = "CAUGHT! Wait for your friend to help!"
+		status_lbl.modulate = Color(1.0, 0.45, 0.36)
 		return
 
-	status_lbl.modulate = Color.WHITE
-	var txt := "SQUEEZED (Silent)" if rat.is_squeezed else "Jump [Space/A] • Squeeze [C/B]"
+	status_lbl.modulate = Color(0.95, 0.98, 1.0)
+	var txt := "Hiding Low (Super Quiet!)" if rat.is_squeezed else "Jump [Space/A] • Hide Low [C/B]"
 	if rat.is_climbing:
-		txt = "CLIMBING! (Up/Down/Hop)"
+		txt = "Climbing! (Up / Down / Jump)"
 	elif rat.can_climb():
-		txt = "Near Climbable — Climb!"
+		txt = "Press Jump to Climb!"
 	elif rat.is_sprinting:
-		txt = "SPRINTING! (Loud)"
+		txt = "Running Fast! (Careful, Loud!)"
 	status_lbl.text = txt
 
 
@@ -483,37 +592,38 @@ func _apply_cat_bars(cat: CatCharacter, pounce_bar: ProgressBar, ping_bar: Progr
 	pounce_bar.max_value = CatCharacter.POUNCE_COOLDOWN
 	pounce_bar.value = CatCharacter.POUNCE_COOLDOWN - cat.pounce_cooldown_left
 	if cat.is_in_recovery():
-		pounce_bar.modulate = Color(0.95, 0.32, 0.28)
-		status_lbl.text = "POUNCE MISSED — RECOVERING..."
+		pounce_bar.modulate = Color(1.0, 0.35, 0.30)
+		status_lbl.text = "Missed! Catching breath..."
 	elif cat.is_pouncing():
-		pounce_bar.modulate = Color(1.0, 0.85, 0.25)
-		status_lbl.text = "POUNCING!"
+		pounce_bar.modulate = Color(1.0, 0.88, 0.28)
+		status_lbl.text = "DASHING!"
 	elif cat.pounce_cooldown_left <= 0.0:
-		pounce_bar.modulate = Color(0.35, 0.96, 0.50)
-		status_lbl.text = "Pounce READY • Jump [Space/A]"
+		pounce_bar.modulate = Color(0.38, 0.98, 0.52)
+		status_lbl.text = "Dash READY! • Jump [Space/A]"
 	else:
-		pounce_bar.modulate = Color(0.95, 0.65, 0.25)
-		status_lbl.text = "Pounce Cooldown: %.1fs" % cat.pounce_cooldown_left
+		pounce_bar.modulate = Color(1.0, 0.68, 0.26)
+		status_lbl.text = "Dash ready in %.1fs" % cat.pounce_cooldown_left
 
 	ping_bar.max_value = CatCharacter.SENSE_COOLDOWN
 	ping_bar.value = CatCharacter.SENSE_COOLDOWN - cat.sense_cooldown_left
-	ping_bar.modulate = Color(0.45, 0.82, 1.0) if cat.sense_cooldown_left <= 0.0 else Color(0.55, 0.62, 0.72)
+	ping_bar.modulate = Color(0.45, 0.86, 1.0) if cat.sense_cooldown_left <= 0.0 else Color(0.60, 0.66, 0.78)
 
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
 	_hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.theme = _kid_theme
 	add_child(_hud_root)
 
 	# Top-Center Timer Panel
-	var top_panel := _make_panel(Vector2(380, 74))
+	var top_panel := _make_panel(Vector2(430, 86), Color(0.11, 0.14, 0.28, 0.90), Color(1.0, 0.82, 0.32))
 	top_panel.anchor_left = 0.5
 	top_panel.anchor_right = 0.5
-	top_panel.offset_left = -190
-	top_panel.offset_right = 190
-	top_panel.offset_top = 14
-	top_panel.offset_bottom = 88
+	top_panel.offset_left = -215
+	top_panel.offset_right = 215
+	top_panel.offset_top = 12
+	top_panel.offset_bottom = 98
 	_hud_root.add_child(top_panel)
 
 	var top_vb := VBoxContainer.new()
@@ -523,32 +633,32 @@ func _build_hud() -> void:
 	_timer_label = Label.new()
 	_timer_label.text = "01:00"
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_label.add_theme_font_size_override("font_size", 30)
+	_timer_label.add_theme_font_size_override("font_size", 36)
 	top_vb.add_child(_timer_label)
 
 	_exit_label = Label.new()
-	_exit_label.text = "EXIT LOCKED"
+	_exit_label.text = "EXITS LOCKED"
 	_exit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_exit_label.add_theme_font_size_override("font_size", 13)
+	_exit_label.add_theme_font_size_override("font_size", 15)
 	top_vb.add_child(_exit_label)
 
 	# Top-Left Role Badge
-	var role_panel := _make_panel(Vector2(340, 68))
+	var role_panel := _make_panel(Vector2(380, 82), Color(0.11, 0.14, 0.28, 0.90), Color(0.45, 0.82, 1.0))
 	role_panel.offset_left = 16
-	role_panel.offset_top = 14
-	role_panel.offset_right = 356
-	role_panel.offset_bottom = 82
+	role_panel.offset_top = 12
+	role_panel.offset_right = 396
+	role_panel.offset_bottom = 94
 	_hud_root.add_child(role_panel)
 
 	var role_vb := VBoxContainer.new()
 	role_panel.add_child(role_vb)
 
 	_role_label = Label.new()
-	_role_label.add_theme_font_size_override("font_size", 18)
+	_role_label.add_theme_font_size_override("font_size", 21)
 	role_vb.add_child(_role_label)
 
 	_objective_label = Label.new()
-	_objective_label.add_theme_font_size_override("font_size", 13)
+	_objective_label.add_theme_font_size_override("font_size", 15)
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	role_vb.add_child(_objective_label)
 
@@ -556,12 +666,13 @@ func _build_hud() -> void:
 	_toast_label = Label.new()
 	_toast_label.anchor_left = 0.5
 	_toast_label.anchor_right = 0.5
-	_toast_label.offset_left = -310
-	_toast_label.offset_right = 310
-	_toast_label.offset_top = 98
-	_toast_label.offset_bottom = 136
+	_toast_label.offset_left = -360
+	_toast_label.offset_right = 360
+	_toast_label.offset_top = 108
+	_toast_label.offset_bottom = 152
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 21)
+	_toast_label.add_theme_font_size_override("font_size", 26)
+	_toast_label.add_theme_constant_override("outline_size", 6)
 	_toast_label.visible = false
 	_hud_root.add_child(_toast_label)
 
@@ -569,101 +680,101 @@ func _build_hud() -> void:
 	_ping_dir_label = Label.new()
 	_ping_dir_label.anchor_left = 1.0
 	_ping_dir_label.anchor_right = 1.0
-	_ping_dir_label.offset_left = -330
+	_ping_dir_label.offset_left = -370
 	_ping_dir_label.offset_right = -18
-	_ping_dir_label.offset_top = 20
-	_ping_dir_label.offset_bottom = 56
+	_ping_dir_label.offset_top = 18
+	_ping_dir_label.offset_bottom = 60
 	_ping_dir_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ping_dir_label.add_theme_font_size_override("font_size", 17)
-	_ping_dir_label.modulate = Color(1.0, 0.58, 0.22)
+	_ping_dir_label.add_theme_font_size_override("font_size", 20)
+	_ping_dir_label.modulate = Color(1.0, 0.68, 0.24)
 	_ping_dir_label.visible = false
 	_hud_root.add_child(_ping_dir_label)
 
 	# P1 Abilities & Bars (Bottom-Left)
-	_ab_panel = _make_panel(Vector2(340, 128))
+	_ab_panel = _make_panel(Vector2(380, 152), Color(0.11, 0.14, 0.28, 0.90), Color(0.45, 0.82, 1.0))
 	_ab_panel.anchor_top = 1.0
 	_ab_panel.anchor_bottom = 1.0
 	_ab_panel.offset_left = 16
-	_ab_panel.offset_right = 356
-	_ab_panel.offset_top = -144
+	_ab_panel.offset_right = 396
+	_ab_panel.offset_top = -168
 	_ab_panel.offset_bottom = -16
 	_hud_root.add_child(_ab_panel)
 
 	var ab_vb := VBoxContainer.new()
-	ab_vb.add_theme_constant_override("separation", 5)
+	ab_vb.add_theme_constant_override("separation", 6)
 	_ab_panel.add_child(ab_vb)
 
 	_primary_bar_label = Label.new()
-	_primary_bar_label.add_theme_font_size_override("font_size", 13)
+	_primary_bar_label.add_theme_font_size_override("font_size", 15)
 	ab_vb.add_child(_primary_bar_label)
 
 	_primary_bar = ProgressBar.new()
 	_primary_bar.show_percentage = false
-	_primary_bar.custom_minimum_size = Vector2(0, 16)
+	_primary_bar.custom_minimum_size = Vector2(0, 20)
 	ab_vb.add_child(_primary_bar)
 
 	_secondary_bar_label = Label.new()
-	_secondary_bar_label.add_theme_font_size_override("font_size", 13)
+	_secondary_bar_label.add_theme_font_size_override("font_size", 15)
 	ab_vb.add_child(_secondary_bar_label)
 
 	_secondary_bar = ProgressBar.new()
 	_secondary_bar.show_percentage = false
-	_secondary_bar.custom_minimum_size = Vector2(0, 14)
+	_secondary_bar.custom_minimum_size = Vector2(0, 18)
 	ab_vb.add_child(_secondary_bar)
 
 	_status_label = Label.new()
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", 15)
 	ab_vb.add_child(_status_label)
 
 	# P2 Abilities & Bars (Bottom-Right, Co-op only)
-	_p2_panel = _make_panel(Vector2(340, 128))
+	_p2_panel = _make_panel(Vector2(380, 152), Color(0.11, 0.14, 0.28, 0.90), Color(1.0, 0.72, 0.34))
 	_p2_panel.anchor_left = 1.0
 	_p2_panel.anchor_right = 1.0
 	_p2_panel.anchor_top = 1.0
 	_p2_panel.anchor_bottom = 1.0
-	_p2_panel.offset_left = -356
+	_p2_panel.offset_left = -396
 	_p2_panel.offset_right = -16
-	_p2_panel.offset_top = -144
+	_p2_panel.offset_top = -168
 	_p2_panel.offset_bottom = -16
 	_p2_panel.visible = false
 	_hud_root.add_child(_p2_panel)
 
 	var p2_vb := VBoxContainer.new()
-	p2_vb.add_theme_constant_override("separation", 5)
+	p2_vb.add_theme_constant_override("separation", 6)
 	_p2_panel.add_child(p2_vb)
 
 	_p2_primary_label = Label.new()
-	_p2_primary_label.add_theme_font_size_override("font_size", 13)
+	_p2_primary_label.add_theme_font_size_override("font_size", 15)
 	p2_vb.add_child(_p2_primary_label)
 
 	_p2_primary_bar = ProgressBar.new()
 	_p2_primary_bar.show_percentage = false
-	_p2_primary_bar.custom_minimum_size = Vector2(0, 16)
+	_p2_primary_bar.custom_minimum_size = Vector2(0, 20)
 	p2_vb.add_child(_p2_primary_bar)
 
 	_p2_secondary_label = Label.new()
-	_p2_secondary_label.add_theme_font_size_override("font_size", 13)
+	_p2_secondary_label.add_theme_font_size_override("font_size", 15)
 	p2_vb.add_child(_p2_secondary_label)
 
 	_p2_secondary_bar = ProgressBar.new()
 	_p2_secondary_bar.show_percentage = false
-	_p2_secondary_bar.custom_minimum_size = Vector2(0, 14)
+	_p2_secondary_bar.custom_minimum_size = Vector2(0, 18)
 	p2_vb.add_child(_p2_secondary_bar)
 
 	_p2_status_label = Label.new()
-	_p2_status_label.add_theme_font_size_override("font_size", 13)
+	_p2_status_label.add_theme_font_size_override("font_size", 15)
 	p2_vb.add_child(_p2_status_label)
 
 	# Bottom-Center Chew / Rescue Prompt Box
-	_chew_panel = _make_panel(Vector2(420, 62))
+	_chew_panel = _make_panel(Vector2(470, 74), Color(0.14, 0.16, 0.30, 0.94), Color(1.0, 0.78, 0.28))
 	_chew_panel.anchor_left = 0.5
 	_chew_panel.anchor_right = 0.5
 	_chew_panel.anchor_top = 1.0
 	_chew_panel.anchor_bottom = 1.0
-	_chew_panel.offset_left = -210
-	_chew_panel.offset_right = 210
-	_chew_panel.offset_top = -90
-	_chew_panel.offset_bottom = -28
+	_chew_panel.offset_left = -235
+	_chew_panel.offset_right = 235
+	_chew_panel.offset_top = -98
+	_chew_panel.offset_bottom = -24
 	_chew_panel.visible = false
 	_hud_root.add_child(_chew_panel)
 
@@ -673,65 +784,72 @@ func _build_hud() -> void:
 
 	_chew_label = Label.new()
 	_chew_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chew_label.add_theme_font_size_override("font_size", 15)
+	_chew_label.add_theme_font_size_override("font_size", 18)
+	_chew_label.modulate = Color(1.0, 0.94, 0.50)
 	chew_box.add_child(_chew_label)
 
 	_chew_bar = ProgressBar.new()
 	_chew_bar.show_percentage = false
-	_chew_bar.custom_minimum_size = Vector2(0, 16)
+	_chew_bar.custom_minimum_size = Vector2(0, 20)
+	_chew_bar.modulate = Color(0.38, 0.96, 0.52)
 	chew_box.add_child(_chew_bar)
 
 
 func _build_menu() -> void:
 	_menu_root = Control.new()
 	_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_root.theme = _kid_theme
 	add_child(_menu_root)
 
 	var dimmer := ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.05, 0.06, 0.09, 0.50)
+	dimmer.color = Color(0.05, 0.08, 0.18, 0.48)
 	_menu_root.add_child(dimmer)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_root.add_child(center)
 
-	var card := _make_panel(Vector2(840, 565))
-	card.custom_minimum_size = Vector2(840, 565)
+	var card := _make_panel(Vector2(920, 620), Color(0.11, 0.14, 0.28, 0.92), Color(0.48, 0.78, 1.0))
+	card.custom_minimum_size = Vector2(920, 620)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
 
 	var title := Label.new()
-	title.text = "RAT & CAT"
+	title.text = "RAT & CAT CHASE!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_font_size_override("font_size", 46)
+	title.add_theme_constant_override("outline_size", 7)
+	title.modulate = Color(1.0, 0.90, 0.34)
 	vb.add_child(title)
 
-	# Mode Toggle + Map Selector Row
+	# Mode Toggle + Wi-Fi + Touch Options
 	var top_opts := HBoxContainer.new()
 	top_opts.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_opts.add_theme_constant_override("separation", 14)
 	vb.add_child(top_opts)
 
 	_mode_btn = Button.new()
-	_mode_btn.text = "Mode: SOLO (1P vs AI)"
-	_mode_btn.custom_minimum_size = Vector2(240, 36)
+	_mode_btn.text = "1 Player (vs Computer)"
+	_mode_btn.custom_minimum_size = Vector2(280, 44)
+	_style_button(_mode_btn, Color(0.24, 0.52, 0.88), Color(0.58, 0.86, 1.0), 17)
 	_mode_btn.pressed.connect(func() -> void: mode_toggled.emit())
 	top_opts.add_child(_mode_btn)
 
 	var pvp_btn := Button.new()
-	pvp_btn.text = "Wi-Fi / Hotspot PvP"
-	pvp_btn.custom_minimum_size = Vector2(190, 36)
-	pvp_btn.modulate = Color(0.55, 0.96, 0.72)
+	pvp_btn.text = "Play Together (Wi-Fi)"
+	pvp_btn.custom_minimum_size = Vector2(240, 44)
+	_style_button(pvp_btn, Color(0.20, 0.64, 0.44), Color(0.52, 0.98, 0.72), 17)
 	pvp_btn.pressed.connect(func() -> void: pvp_lobby_requested.emit())
 	top_opts.add_child(pvp_btn)
 
 	_touch_menu_btn = Button.new()
-	_touch_menu_btn.text = "Touch Controls: Auto"
-	_touch_menu_btn.custom_minimum_size = Vector2(190, 36)
+	_touch_menu_btn.text = "Touch Buttons: Auto"
+	_touch_menu_btn.custom_minimum_size = Vector2(220, 44)
+	_style_button(_touch_menu_btn, Color(0.46, 0.36, 0.74), Color(0.76, 0.66, 1.0), 16)
 	_touch_menu_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
 	top_opts.add_child(_touch_menu_btn)
 
@@ -743,64 +861,61 @@ func _build_menu() -> void:
 
 	_music_menu_btn = Button.new()
 	_music_menu_btn.text = "Music: ON"
-	_music_menu_btn.custom_minimum_size = Vector2(140, 32)
+	_music_menu_btn.custom_minimum_size = Vector2(165, 38)
+	_style_button(_music_menu_btn, Color(0.22, 0.44, 0.66), Color(0.54, 0.84, 1.0), 16)
 	_music_menu_btn.pressed.connect(func() -> void: music_toggled.emit())
 	audio_row.add_child(_music_menu_btn)
 
 	_sfx_menu_btn = Button.new()
-	_sfx_menu_btn.text = "Sound: ON"
-	_sfx_menu_btn.custom_minimum_size = Vector2(140, 32)
+	_sfx_menu_btn.text = "Sounds: ON"
+	_sfx_menu_btn.custom_minimum_size = Vector2(165, 38)
+	_style_button(_sfx_menu_btn, Color(0.22, 0.44, 0.66), Color(0.54, 0.84, 1.0), 16)
 	_sfx_menu_btn.pressed.connect(func() -> void: sfx_toggled.emit())
 	audio_row.add_child(_sfx_menu_btn)
 
 	# 5-Map Selector Bar
 	var map_label := Label.new()
-	map_label.text = "Select Map:"
+	map_label.text = "Pick a Playground:"
 	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_label.add_theme_font_size_override("font_size", 14)
-	map_label.modulate = Color(0.84, 0.88, 0.95)
+	map_label.add_theme_font_size_override("font_size", 18)
+	map_label.modulate = Color(1.0, 0.90, 0.46)
 	vb.add_child(map_label)
 
 	var map_row := HBoxContainer.new()
 	map_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	map_row.add_theme_constant_override("separation", 8)
+	map_row.add_theme_constant_override("separation", 10)
 	vb.add_child(map_row)
 
 	var map_short := {
-		"kitchen": "Kitchen\n(Indoor)",
-		"study": "The Study\n(Indoor)",
-		"garage": "Garage\n(Indoor)",
-		"garden": "Garden\n(Outdoor)",
-		"rooftop": "Rooftop\n(Outdoor)",
+		"kitchen": "Kitchen\n(Inside)",
+		"study": "Library\n(Inside)",
+		"garage": "Garage\n(Inside)",
+		"garden": "Garden\n(Outside)",
+		"rooftop": "Rooftop\n(Outside)",
 	}
 	for id_str in MapBuilder.MAP_IDS:
 		var mb := Button.new()
 		mb.text = map_short[id_str]
-		mb.custom_minimum_size = Vector2(146, 48)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.10, 0.13, 0.18, 0.88)
-		sb.border_color = Color(0.32, 0.38, 0.48)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(8)
-		mb.add_theme_stylebox_override("normal", sb)
+		mb.custom_minimum_size = Vector2(164, 58)
+		_style_button(mb, Color(0.22, 0.32, 0.52), Color(0.54, 0.74, 0.98), 16)
 		mb.pressed.connect((func(chosen_id: String) -> void: map_selected.emit(chosen_id)).bind(id_str))
 		map_row.add_child(mb)
 		_map_buttons[id_str] = mb
 
 	# Role Cards
 	var cards_hb := HBoxContainer.new()
-	cards_hb.add_theme_constant_override("separation", 18)
+	cards_hb.add_theme_constant_override("separation", 20)
 	cards_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cards_hb)
 
-	var rat_res := _make_role_card("PLAY AS RAT", "", Color(0.24, 0.58, 0.78))
+	var rat_res := _make_role_card("BE THE RAT!", "", Color(0.20, 0.68, 0.96))
 	_rat_btn = rat_res[0]
 	_rat_title_lbl = rat_res[1]
 	_rat_body_lbl = rat_res[2]
 	_rat_btn.pressed.connect(func() -> void: role_selected.emit("rat"))
 	cards_hb.add_child(_rat_btn)
 
-	var cat_res := _make_role_card("PLAY AS CAT", "", Color(0.82, 0.44, 0.18))
+	var cat_res := _make_role_card("BE THE CAT!", "", Color(0.98, 0.54, 0.18))
 	_cat_btn = cat_res[0]
 	_cat_title_lbl = cat_res[1]
 	_cat_body_lbl = cat_res[2]
@@ -809,8 +924,8 @@ func _build_menu() -> void:
 
 	_controls_hint_lbl = Label.new()
 	_controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_controls_hint_lbl.modulate = Color(0.75, 0.78, 0.85)
-	_controls_hint_lbl.add_theme_font_size_override("font_size", 13)
+	_controls_hint_lbl.modulate = Color(0.86, 0.92, 1.0)
+	_controls_hint_lbl.add_theme_font_size_override("font_size", 15)
 	vb.add_child(_controls_hint_lbl)
 
 	set_selected_map(_selected_map_id)
@@ -821,52 +936,55 @@ func _build_pvp_lobby() -> void:
 	_pvp_root = Control.new()
 	_pvp_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pvp_root.visible = false
+	_pvp_root.theme = _kid_theme
 	add_child(_pvp_root)
 
 	var dimmer := ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.05, 0.06, 0.09, 0.62)
+	dimmer.color = Color(0.05, 0.08, 0.18, 0.62)
 	_pvp_root.add_child(dimmer)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pvp_root.add_child(center)
 
-	var card := _make_panel(Vector2(860, 540))
-	card.custom_minimum_size = Vector2(860, 540)
+	var card := _make_panel(Vector2(920, 600), Color(0.11, 0.14, 0.28, 0.94), Color(0.48, 0.88, 0.72))
+	card.custom_minimum_size = Vector2(920, 600)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
 
 	var title := Label.new()
-	title.text = "WI-FI / HOTSPOT PVP (2 DEVICES)"
+	title.text = "PLAY TOGETHER ON WI-FI!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 32)
+	title.modulate = Color(0.54, 0.98, 0.74)
 	vb.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Connect both phones to the same Wi-Fi, OR turn on Mobile Hotspot on one phone and join it on the other."
+	sub.text = "Put both devices on the same Wi-Fi (or turn on Mobile Hotspot on one)!"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.modulate = Color(0.80, 0.85, 0.92)
-	sub.add_theme_font_size_override("font_size", 13)
+	sub.modulate = Color(0.88, 0.92, 1.0)
+	sub.add_theme_font_size_override("font_size", 15)
 	vb.add_child(sub)
 
 	_pvp_status_label = Label.new()
-	_pvp_status_label.text = "Choose Host on one device and Join on the other."
+	_pvp_status_label.text = "One player makes a room, the other joins!"
 	_pvp_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pvp_status_label.add_theme_font_size_override("font_size", 15)
+	_pvp_status_label.add_theme_font_size_override("font_size", 17)
+	_pvp_status_label.modulate = Color(1.0, 0.92, 0.45)
 	vb.add_child(_pvp_status_label)
 
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 18)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cols)
 
 	# Left Column: HOST
-	var host_panel := _make_panel(Vector2(390, 320))
+	var host_panel := _make_panel(Vector2(420, 340), Color(0.14, 0.20, 0.36, 0.94), Color(0.45, 0.88, 1.0))
 	host_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(host_panel)
 
@@ -875,10 +993,10 @@ func _build_pvp_lobby() -> void:
 	host_panel.add_child(host_vb)
 
 	var host_hdr := Label.new()
-	host_hdr.text = "HOST GAME (PLAYER 1)"
+	host_hdr.text = "PLAYER 1: MAKE A ROOM"
 	host_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	host_hdr.add_theme_font_size_override("font_size", 18)
-	host_hdr.modulate = Color(0.45, 0.88, 1.0)
+	host_hdr.add_theme_font_size_override("font_size", 20)
+	host_hdr.modulate = Color(0.45, 0.92, 1.0)
 	host_vb.add_child(host_hdr)
 
 	var map_row := HBoxContainer.new()
@@ -886,78 +1004,82 @@ func _build_pvp_lobby() -> void:
 	host_vb.add_child(map_row)
 
 	_pvp_host_map_label = Label.new()
-	_pvp_host_map_label.text = "Map: The Kitchen"
+	_pvp_host_map_label.text = "Place: Kitchen"
 	_pvp_host_map_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pvp_host_map_label.add_theme_font_size_override("font_size", 14)
+	_pvp_host_map_label.add_theme_font_size_override("font_size", 16)
 	map_row.add_child(_pvp_host_map_label)
 
 	var next_map_btn := Button.new()
-	next_map_btn.text = "Next Map"
-	next_map_btn.custom_minimum_size = Vector2(100, 32)
+	next_map_btn.text = "Switch Map"
+	next_map_btn.custom_minimum_size = Vector2(130, 38)
+	_style_button(next_map_btn, Color(0.28, 0.50, 0.82), Color(0.58, 0.84, 1.0), 15)
 	next_map_btn.pressed.connect(func() -> void: pvp_next_map_requested.emit())
 	map_row.add_child(next_map_btn)
 
 	_pvp_host_role_btn = Button.new()
-	_pvp_host_role_btn.text = "Host plays: RAT  (Guest: CAT)"
-	_pvp_host_role_btn.custom_minimum_size = Vector2(0, 38)
+	_pvp_host_role_btn.text = "You: RAT  •  Friend: CAT"
+	_pvp_host_role_btn.custom_minimum_size = Vector2(0, 44)
+	_style_button(_pvp_host_role_btn, Color(0.32, 0.52, 0.84), Color(0.62, 0.88, 1.0), 16)
 	_pvp_host_role_btn.pressed.connect(func() -> void:
 		_pvp_host_role = "cat" if _pvp_host_role == "rat" else "rat"
-		_pvp_host_role_btn.text = "Host plays: RAT  (Guest: CAT)" if _pvp_host_role == "rat" else "Host plays: CAT  (Guest: RAT)"
+		_pvp_host_role_btn.text = "You: RAT  •  Friend: CAT" if _pvp_host_role == "rat" else "You: CAT  •  Friend: RAT"
 		pvp_host_role_toggled.emit(_pvp_host_role)
 	)
 	host_vb.add_child(_pvp_host_role_btn)
 
 	_pvp_host_ip_label = Label.new()
-	_pvp_host_ip_label.text = "Tap Host Room to open Wi-Fi / Hotspot lobby"
+	_pvp_host_ip_label.text = "Tap Make a Room to invite Player 2!"
 	_pvp_host_ip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pvp_host_ip_label.add_theme_font_size_override("font_size", 13)
-	_pvp_host_ip_label.modulate = Color(0.86, 0.92, 0.72)
+	_pvp_host_ip_label.add_theme_font_size_override("font_size", 15)
+	_pvp_host_ip_label.modulate = Color(0.86, 0.96, 0.72)
 	host_vb.add_child(_pvp_host_ip_label)
 
 	_pvp_host_btn = Button.new()
-	_pvp_host_btn.text = "Create / Host Room"
-	_pvp_host_btn.custom_minimum_size = Vector2(0, 44)
+	_pvp_host_btn.text = "Make a Room!"
+	_pvp_host_btn.custom_minimum_size = Vector2(0, 48)
+	_style_button(_pvp_host_btn, Color(0.22, 0.58, 0.88), Color(0.58, 0.90, 1.0), 18)
 	_pvp_host_btn.pressed.connect(func() -> void: pvp_host_requested.emit(_pvp_host_role))
 	host_vb.add_child(_pvp_host_btn)
 
 	_pvp_start_btn = Button.new()
 	_pvp_start_btn.text = "Waiting for Player 2..."
 	_pvp_start_btn.disabled = true
-	_pvp_start_btn.custom_minimum_size = Vector2(0, 48)
-	_pvp_start_btn.modulate = Color(0.45, 0.98, 0.58)
+	_pvp_start_btn.custom_minimum_size = Vector2(0, 52)
+	_style_button(_pvp_start_btn, Color(0.20, 0.72, 0.42), Color(0.54, 0.98, 0.68), 20)
 	_pvp_start_btn.pressed.connect(func() -> void: pvp_start_match_requested.emit())
 	host_vb.add_child(_pvp_start_btn)
 
 	# Right Column: JOIN
-	var join_panel := _make_panel(Vector2(390, 320))
+	var join_panel := _make_panel(Vector2(420, 340), Color(0.18, 0.16, 0.34, 0.94), Color(1.0, 0.74, 0.34))
 	join_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(join_panel)
 
 	var join_vb := VBoxContainer.new()
-	join_vb.add_theme_constant_override("separation", 8)
+	join_vb.add_theme_constant_override("separation", 10)
 	join_panel.add_child(join_vb)
 
 	var join_hdr := Label.new()
-	join_hdr.text = "JOIN GAME (PLAYER 2)"
+	join_hdr.text = "PLAYER 2: JOIN A ROOM"
 	join_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	join_hdr.add_theme_font_size_override("font_size", 18)
-	join_hdr.modulate = Color(1.0, 0.72, 0.34)
+	join_hdr.add_theme_font_size_override("font_size", 20)
+	join_hdr.modulate = Color(1.0, 0.78, 0.36)
 	join_vb.add_child(join_hdr)
 
 	_pvp_scan_btn = Button.new()
-	_pvp_scan_btn.text = "Scan Nearby Hosts (Wi-Fi / Hotspot)"
-	_pvp_scan_btn.custom_minimum_size = Vector2(0, 38)
+	_pvp_scan_btn.text = "Find Nearby Games!"
+	_pvp_scan_btn.custom_minimum_size = Vector2(0, 44)
+	_style_button(_pvp_scan_btn, Color(0.88, 0.52, 0.18), Color(1.0, 0.84, 0.44), 17)
 	_pvp_scan_btn.pressed.connect(func() -> void: pvp_scan_requested.emit())
 	join_vb.add_child(_pvp_scan_btn)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 140)
+	scroll.custom_minimum_size = Vector2(0, 145)
 	join_vb.add_child(scroll)
 
 	_pvp_rooms_box = VBoxContainer.new()
 	_pvp_rooms_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pvp_rooms_box.add_theme_constant_override("separation", 6)
+	_pvp_rooms_box.add_theme_constant_override("separation", 8)
 	scroll.add_child(_pvp_rooms_box)
 
 	var direct_row := HBoxContainer.new()
@@ -965,21 +1087,23 @@ func _build_pvp_lobby() -> void:
 	join_vb.add_child(direct_row)
 
 	_pvp_ip_input = LineEdit.new()
-	_pvp_ip_input.placeholder_text = "Host IP (e.g. 192.168.43.1)"
+	_pvp_ip_input.placeholder_text = "Type Room Code (e.g. 192.168.43.1)"
 	_pvp_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pvp_ip_input.custom_minimum_size = Vector2(0, 38)
+	_pvp_ip_input.custom_minimum_size = Vector2(0, 42)
 	direct_row.add_child(_pvp_ip_input)
 
 	var join_ip_btn := Button.new()
-	join_ip_btn.text = "Join IP"
-	join_ip_btn.custom_minimum_size = Vector2(96, 38)
+	join_ip_btn.text = "Join!"
+	join_ip_btn.custom_minimum_size = Vector2(105, 42)
+	_style_button(join_ip_btn, Color(0.22, 0.64, 0.42), Color(0.55, 0.96, 0.72), 17)
 	join_ip_btn.pressed.connect(func() -> void: pvp_join_ip_requested.emit(_pvp_ip_input.text))
 	direct_row.add_child(join_ip_btn)
 
 	var back_btn := Button.new()
-	back_btn.text = "Back to Main Menu"
-	back_btn.custom_minimum_size = Vector2(220, 38)
+	back_btn.text = "Back Home"
+	back_btn.custom_minimum_size = Vector2(240, 44)
 	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_style_button(back_btn, Color(0.42, 0.34, 0.68), Color(0.76, 0.68, 1.0), 17)
 	back_btn.pressed.connect(func() -> void: pvp_back_requested.emit())
 	vb.add_child(back_btn)
 
@@ -990,19 +1114,20 @@ func _build_pause_menu() -> void:
 	_pause_root = Control.new()
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.visible = false
+	_pause_root.theme = _kid_theme
 	add_child(_pause_root)
 
 	var dimmer := ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.04, 0.05, 0.08, 0.65)
+	dimmer.color = Color(0.05, 0.08, 0.18, 0.64)
 	_pause_root.add_child(dimmer)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_root.add_child(center)
 
-	var card := _make_panel(Vector2(340, 355))
-	card.custom_minimum_size = Vector2(340, 355)
+	var card := _make_panel(Vector2(410, 430), Color(0.11, 0.14, 0.28, 0.95), Color(1.0, 0.84, 0.34))
+	card.custom_minimum_size = Vector2(410, 430)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -1011,49 +1136,56 @@ func _build_pause_menu() -> void:
 	card.add_child(vb)
 
 	var title := Label.new()
-	title.text = "PAUSED"
+	title.text = "GAME PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 32)
+	title.modulate = Color(1.0, 0.90, 0.36)
 	vb.add_child(title)
 
 	_resume_btn = Button.new()
-	_resume_btn.text = "Resume"
-	_resume_btn.custom_minimum_size = Vector2(220, 40)
+	_resume_btn.text = "Keep Playing!"
+	_resume_btn.custom_minimum_size = Vector2(270, 48)
+	_style_button(_resume_btn, Color(0.20, 0.68, 0.42), Color(0.54, 0.98, 0.68), 19)
 	_resume_btn.pressed.connect(func() -> void: resume_requested.emit())
 	vb.add_child(_resume_btn)
 
 	_pause_restart_btn = Button.new()
-	_pause_restart_btn.text = "Restart Round"
-	_pause_restart_btn.custom_minimum_size = Vector2(220, 40)
+	_pause_restart_btn.text = "Start Over"
+	_pause_restart_btn.custom_minimum_size = Vector2(270, 46)
+	_style_button(_pause_restart_btn, Color(0.24, 0.52, 0.86), Color(0.58, 0.86, 1.0), 18)
 	_pause_restart_btn.pressed.connect(func() -> void: rematch_requested.emit())
 	vb.add_child(_pause_restart_btn)
 
 	_touch_pause_btn = Button.new()
-	_touch_pause_btn.text = "Touch Controls: Auto"
-	_touch_pause_btn.custom_minimum_size = Vector2(220, 38)
+	_touch_pause_btn.text = "Touch Buttons: Auto"
+	_touch_pause_btn.custom_minimum_size = Vector2(270, 44)
+	_style_button(_touch_pause_btn, Color(0.46, 0.36, 0.74), Color(0.76, 0.66, 1.0), 16)
 	_touch_pause_btn.pressed.connect(func() -> void: touch_mode_cycled.emit())
 	vb.add_child(_touch_pause_btn)
 
 	var pause_audio_row := HBoxContainer.new()
 	pause_audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	pause_audio_row.add_theme_constant_override("separation", 10)
+	pause_audio_row.add_theme_constant_override("separation", 12)
 	vb.add_child(pause_audio_row)
 
 	_music_pause_btn = Button.new()
 	_music_pause_btn.text = "Music: ON"
-	_music_pause_btn.custom_minimum_size = Vector2(105, 36)
+	_music_pause_btn.custom_minimum_size = Vector2(130, 42)
+	_style_button(_music_pause_btn, Color(0.22, 0.44, 0.66), Color(0.54, 0.84, 1.0), 16)
 	_music_pause_btn.pressed.connect(func() -> void: music_toggled.emit())
 	pause_audio_row.add_child(_music_pause_btn)
 
 	_sfx_pause_btn = Button.new()
-	_sfx_pause_btn.text = "Sound: ON"
-	_sfx_pause_btn.custom_minimum_size = Vector2(105, 36)
+	_sfx_pause_btn.text = "Sounds: ON"
+	_sfx_pause_btn.custom_minimum_size = Vector2(130, 42)
+	_style_button(_sfx_pause_btn, Color(0.22, 0.44, 0.66), Color(0.54, 0.84, 1.0), 16)
 	_sfx_pause_btn.pressed.connect(func() -> void: sfx_toggled.emit())
 	pause_audio_row.add_child(_sfx_pause_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "Main Menu"
-	menu_btn.custom_minimum_size = Vector2(220, 40)
+	menu_btn.text = "Home Screen"
+	menu_btn.custom_minimum_size = Vector2(270, 46)
+	_style_button(menu_btn, Color(0.84, 0.44, 0.22), Color(1.0, 0.78, 0.46), 18)
 	menu_btn.pressed.connect(func() -> void: menu_requested.emit())
 	vb.add_child(menu_btn)
 
@@ -1062,83 +1194,90 @@ func _build_end_screen() -> void:
 	_end_root = Control.new()
 	_end_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end_root.visible = false
+	_end_root.theme = _kid_theme
 	add_child(_end_root)
 
 	var dimmer := ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.04, 0.05, 0.08, 0.72)
+	dimmer.color = Color(0.05, 0.08, 0.18, 0.72)
 	_end_root.add_child(dimmer)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end_root.add_child(center)
 
-	var card := _make_panel(Vector2(520, 330))
-	card.custom_minimum_size = Vector2(520, 330)
+	var card := _make_panel(Vector2(600, 380), Color(0.11, 0.14, 0.28, 0.96), Color(1.0, 0.86, 0.36))
+	card.custom_minimum_size = Vector2(600, 380)
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 16)
 	card.add_child(vb)
 
 	_end_title_label = Label.new()
 	_end_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title_label.add_theme_font_size_override("font_size", 36)
+	_end_title_label.add_theme_font_size_override("font_size", 40)
+	_end_title_label.add_theme_constant_override("outline_size", 7)
 	vb.add_child(_end_title_label)
 
 	_end_subtitle_label = Label.new()
 	_end_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_subtitle_label.add_theme_font_size_override("font_size", 18)
+	_end_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_subtitle_label.add_theme_font_size_override("font_size", 20)
 	vb.add_child(_end_subtitle_label)
 
 	_end_stats_label = Label.new()
 	_end_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_stats_label.modulate = Color(0.82, 0.85, 0.90)
-	_end_stats_label.add_theme_font_size_override("font_size", 15)
+	_end_stats_label.modulate = Color(0.86, 0.90, 0.98)
+	_end_stats_label.add_theme_font_size_override("font_size", 16)
 	vb.add_child(_end_stats_label)
 
 	_end_wait_label = Label.new()
-	_end_wait_label.text = "Waiting for Host to Rematch or Exit..."
+	_end_wait_label.text = "Waiting for Player 1 to start again..."
 	_end_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_wait_label.modulate = Color(1.0, 0.85, 0.45)
-	_end_wait_label.add_theme_font_size_override("font_size", 15)
+	_end_wait_label.modulate = Color(1.0, 0.88, 0.45)
+	_end_wait_label.add_theme_font_size_override("font_size", 17)
 	_end_wait_label.visible = false
 	vb.add_child(_end_wait_label)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.add_theme_constant_override("separation", 14)
 	vb.add_child(btn_row)
 
 	_rematch_btn = Button.new()
-	_rematch_btn.text = "Rematch"
-	_rematch_btn.custom_minimum_size = Vector2(130, 42)
+	_rematch_btn.text = "Play Again!"
+	_rematch_btn.custom_minimum_size = Vector2(165, 50)
+	_style_button(_rematch_btn, Color(0.20, 0.68, 0.42), Color(0.54, 0.98, 0.68), 18)
 	_rematch_btn.pressed.connect(func() -> void: rematch_requested.emit())
 	btn_row.add_child(_rematch_btn)
 
 	_swap_btn = Button.new()
-	_swap_btn.text = "Swap Role"
-	_swap_btn.custom_minimum_size = Vector2(130, 42)
+	_swap_btn.text = "Switch Sides"
+	_swap_btn.custom_minimum_size = Vector2(165, 50)
+	_style_button(_swap_btn, Color(0.24, 0.52, 0.86), Color(0.58, 0.86, 1.0), 18)
 	_swap_btn.pressed.connect(func() -> void: swap_role_requested.emit())
 	btn_row.add_child(_swap_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "Main Menu"
-	menu_btn.custom_minimum_size = Vector2(130, 42)
+	menu_btn.text = "Home Screen"
+	menu_btn.custom_minimum_size = Vector2(165, 50)
+	_style_button(menu_btn, Color(0.84, 0.44, 0.22), Color(1.0, 0.78, 0.46), 18)
 	menu_btn.pressed.connect(func() -> void: menu_requested.emit())
 	btn_row.add_child(menu_btn)
 
 
-func _make_panel(min_size: Vector2) -> PanelContainer:
+func _make_panel(min_size: Vector2, bg_color: Color = Color(0.11, 0.14, 0.28, 0.90), border_color: Color = Color(0.45, 0.74, 1.0, 0.90)) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = min_size
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.10, 0.14, 0.84)
-	style.border_color = Color(0.32, 0.38, 0.48, 0.85)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(12)
+	style.bg_color = bg_color
+	style.border_color = border_color
+	style.set_border_width_all(3)
+	style.border_width_bottom = 5
+	style.set_corner_radius_all(18)
+	style.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
@@ -1147,37 +1286,40 @@ func _make_role_card(title_text: String, body_text: String, accent: Color) -> Ar
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(320, 210)
+	btn.custom_minimum_size = Vector2(360, 225)
 
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.28, 0.92)
-	normal.border_color = accent
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(10)
+	normal.bg_color = Color(accent.r * 0.34, accent.g * 0.34, accent.b * 0.34, 0.95)
+	normal.border_color = accent.lightened(0.22)
+	normal.set_border_width_all(4)
+	normal.border_width_bottom = 8
+	normal.set_corner_radius_all(20)
 	btn.add_theme_stylebox_override("normal", normal)
 
-	var hover := normal.duplicate()
-	hover.bg_color = Color(accent.r * 0.44, accent.g * 0.44, accent.b * 0.44, 0.98)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(accent.r * 0.52, accent.g * 0.52, accent.b * 0.52, 1.0)
+	hover.border_color = Color(1.0, 0.95, 0.45)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", hover)
 
-	var focus_sb := hover.duplicate()
-	focus_sb.border_color = Color(1.0, 0.95, 0.55)
-	focus_sb.set_border_width_all(4)
+	var focus_sb := hover.duplicate() as StyleBoxFlat
+	focus_sb.set_border_width_all(5)
+	focus_sb.border_width_bottom = 8
 	btn.add_theme_stylebox_override("focus", focus_sb)
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(vb)
 
 	var t := Label.new()
 	t.text = title_text
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 24)
-	t.modulate = accent.lightened(0.35)
+	t.add_theme_font_size_override("font_size", 29)
+	t.add_theme_constant_override("outline_size", 6)
+	t.modulate = accent.lightened(0.45)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(t)
 
@@ -1185,7 +1327,7 @@ func _make_role_card(title_text: String, body_text: String, accent: Color) -> Ar
 	b.text = body_text
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_size_override("font_size", 17)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(b)
 

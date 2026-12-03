@@ -137,20 +137,20 @@ func update_rat_state(is_squeezed: bool, can_chew: bool, is_chewing: bool, can_c
 	if not visible or _role != "rat":
 		return
 	if _lbl_squeeze:
-		_lbl_squeeze.text = "STAND" if is_squeezed else "SQUEEZE"
-	_set_btn_highlight(_btn_squeeze, is_squeezed, Color(0.24, 0.72, 0.88, 0.82))
+		_lbl_squeeze.text = "STAND" if is_squeezed else "HIDE"
+	_set_btn_highlight(_btn_squeeze, is_squeezed, Color(0.24, 0.78, 0.94, 0.88))
 	if _lbl_jump:
 		if is_climbing:
-			_lbl_jump.text = "HOP OFF"
+			_lbl_jump.text = "HOP"
 		elif can_climb_now:
 			_lbl_jump.text = "CLIMB"
 		else:
 			_lbl_jump.text = "JUMP"
-	_set_btn_highlight(_btn_jump, can_climb_now or is_climbing, Color(0.32, 0.78, 0.44, 0.84))
+	_set_btn_highlight(_btn_jump, can_climb_now or is_climbing, Color(0.32, 0.84, 0.48, 0.88))
 	if _btn_chew:
-		_btn_chew.modulate.a = 1.0 if can_chew else 0.38
-		_lbl_chew.text = "CHEWING" if is_chewing else "CHEW"
-		_set_btn_highlight(_btn_chew, can_chew, Color(0.95, 0.62, 0.18, 0.85))
+		_btn_chew.modulate.a = 1.0 if can_chew else 0.45
+		_lbl_chew.text = "OPENING" if is_chewing else "OPEN"
+		_set_btn_highlight(_btn_chew, can_chew, Color(0.98, 0.66, 0.20, 0.90))
 
 
 func update_cat_state(pounce_cd: float, in_recovery: bool, ping_cd: float) -> void:
@@ -158,16 +158,16 @@ func update_cat_state(pounce_cd: float, in_recovery: bool, ping_cd: float) -> vo
 		return
 	if _lbl_pounce:
 		if in_recovery:
-			_lbl_pounce.text = "RECOVER"
+			_lbl_pounce.text = "TIRED"
 		elif pounce_cd > 0.05:
 			_lbl_pounce.text = "%.1fs" % pounce_cd
 		else:
-			_lbl_pounce.text = "POUNCE"
-	_btn_pounce.modulate.a = 1.0 if (pounce_cd <= 0.05 and not in_recovery) else 0.50
+			_lbl_pounce.text = "DASH"
+	_btn_pounce.modulate.a = 1.0 if (pounce_cd <= 0.05 and not in_recovery) else 0.52
 
 	if _lbl_ping:
-		_lbl_ping.text = "%.1fs" % ping_cd if ping_cd > 0.05 else "PING"
-	_btn_ping.modulate.a = 1.0 if ping_cd <= 0.05 else 0.50
+		_lbl_ping.text = "%.1fs" % ping_cd if ping_cd > 0.05 else "FIND"
+	_btn_ping.modulate.a = 1.0 if ping_cd <= 0.05 else 0.52
 
 
 func _input(event: InputEvent) -> void:
@@ -314,52 +314,52 @@ func _build_ui() -> void:
 	_root.add_child(_joy_canvas)
 
 	# Pause button (top-right corner)
-	var pause_pair := _make_touch_button("II", Vector2(58, 44), Color(0.16, 0.20, 0.26, 0.72), 18)
+	var pause_pair := _make_touch_button("II", Vector2(68, 52), Color(0.18, 0.24, 0.42, 0.84), 22)
 	_btn_pause = pause_pair[0]
 	_btn_pause.anchor_left = 1.0
 	_btn_pause.anchor_right = 1.0
-	_btn_pause.offset_left = -76
+	_btn_pause.offset_left = -86
 	_btn_pause.offset_right = -18
 	_btn_pause.offset_top = 56
-	_btn_pause.offset_bottom = 100
+	_btn_pause.offset_bottom = 108
 	_root.add_child(_btn_pause)
 
 	# Rat buttons (bottom-right cluster)
-	var sprint_pair := _make_touch_button("SPRINT", Vector2(106, 106), Color(0.20, 0.58, 0.78, 0.78), 16)
+	var sprint_pair := _make_touch_button("RUN!", Vector2(118, 118), Color(0.20, 0.64, 0.88, 0.86), 20)
 	_btn_sprint = sprint_pair[0]
-	_place_bottom_right(_btn_sprint, 28, 28, 106, 106)
+	_place_bottom_right(_btn_sprint, 26, 26, 118, 118)
 	_root.add_child(_btn_sprint)
 
-	var squeeze_pair := _make_touch_button("SQUEEZE", Vector2(92, 92), Color(0.22, 0.34, 0.44, 0.78), 14)
+	var squeeze_pair := _make_touch_button("HIDE", Vector2(102, 102), Color(0.32, 0.42, 0.72, 0.86), 18)
 	_btn_squeeze = squeeze_pair[0]
 	_lbl_squeeze = squeeze_pair[1]
-	_place_bottom_right(_btn_squeeze, 152, 28, 92, 92)
+	_place_bottom_right(_btn_squeeze, 164, 28, 102, 102)
 	_root.add_child(_btn_squeeze)
 
-	var chew_pair := _make_touch_button("CHEW", Vector2(92, 92), Color(0.75, 0.46, 0.16, 0.78), 15)
+	var chew_pair := _make_touch_button("OPEN", Vector2(102, 102), Color(0.88, 0.52, 0.16, 0.86), 18)
 	_btn_chew = chew_pair[0]
 	_lbl_chew = chew_pair[1]
-	_place_bottom_right(_btn_chew, 34, 152, 92, 92)
+	_place_bottom_right(_btn_chew, 32, 164, 102, 102)
 	_root.add_child(_btn_chew)
 
 	# Cat buttons (bottom-right cluster)
-	var pounce_pair := _make_touch_button("POUNCE", Vector2(110, 110), Color(0.84, 0.36, 0.16, 0.82), 16)
+	var pounce_pair := _make_touch_button("DASH", Vector2(122, 122), Color(0.92, 0.38, 0.18, 0.88), 21)
 	_btn_pounce = pounce_pair[0]
 	_lbl_pounce = pounce_pair[1]
-	_place_bottom_right(_btn_pounce, 28, 28, 110, 110)
+	_place_bottom_right(_btn_pounce, 26, 26, 122, 122)
 	_root.add_child(_btn_pounce)
 
-	var ping_pair := _make_touch_button("PING", Vector2(92, 92), Color(0.22, 0.54, 0.78, 0.78), 16)
+	var ping_pair := _make_touch_button("FIND", Vector2(102, 102), Color(0.22, 0.58, 0.88, 0.86), 19)
 	_btn_ping = ping_pair[0]
 	_lbl_ping = ping_pair[1]
-	_place_bottom_right(_btn_ping, 154, 34, 92, 92)
+	_place_bottom_right(_btn_ping, 166, 32, 102, 102)
 	_root.add_child(_btn_ping)
 
 	# Shared Jump / Climb button (consistent diagonal slot)
-	var jump_pair := _make_touch_button("JUMP", Vector2(90, 90), Color(0.28, 0.62, 0.36, 0.80), 15)
+	var jump_pair := _make_touch_button("JUMP", Vector2(100, 100), Color(0.26, 0.72, 0.40, 0.88), 19)
 	_btn_jump = jump_pair[0]
 	_lbl_jump = jump_pair[1]
-	_place_bottom_right(_btn_jump, 152, 144, 90, 90)
+	_place_bottom_right(_btn_jump, 162, 156, 100, 100)
 	_root.add_child(_btn_jump)
 
 
@@ -383,16 +383,24 @@ func _make_touch_button(text_str: String, size: Vector2, bg_color: Color, font_s
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg_color
-	style.border_color = Color(1.0, 1.0, 1.0, 0.55)
-	style.set_border_width_all(2)
+	style.border_color = Color(1.0, 0.96, 0.68, 0.88)
+	style.set_border_width_all(3)
 	style.set_corner_radius_all(int(minf(size.x, size.y) * 0.5))
 	panel.add_theme_stylebox_override("panel", style)
+
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Comic Sans MS", "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", "sans-serif"])
+	font.font_weight = 700
+	font.oversampling = 2.0
 
 	var lbl := Label.new()
 	lbl.text = text_str
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", font)
 	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.22, 0.96))
+	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(lbl)
 
