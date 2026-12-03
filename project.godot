@@ -17,7 +17,7 @@ general/android/app_id="ca-app-pub-8757366923362108~5410686182"
 config/name="Rat & Cat"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
+config/icon="res://assets/icons/app_icon.png"
 
 [display]
 
